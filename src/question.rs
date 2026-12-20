@@ -72,7 +72,7 @@ pub struct Question<A> {
     style: Style,
 }
 impl<A: Eq + 'static> Question<A> {
-    /// Supply two distinct IDs, exactly one Cancel action and the ID that
+    /// Supply two or three distinct IDs, exactly one Cancel action and the ID that
     /// should receive focus. A destructive default is rejected.
     pub fn new(
         title: impl Into<String>,
@@ -95,7 +95,7 @@ impl<A: Eq + 'static> Question<A> {
     }
 
     fn prepare(self) -> Result<(Spec, Vec<A>), Error> {
-        if self.actions.len() != 2
+        if !(2..=3).contains(&self.actions.len())
             || self
                 .actions
                 .iter()
@@ -187,6 +187,40 @@ mod tests {
             }
             assert!(resolve(ids, Outcome::Accepted(8)) == Outcome::Dismissed);
         }
+    }
+    #[test]
+    fn three_distinct_actions_can_share_one_label_in_any_order() {
+        for shift in 0..3 {
+            let mut actions = [
+                Action::cancel(1, "Same"),
+                Action::destructive(2, "Same"),
+                Action::new(3, "Same"),
+            ];
+            actions.rotate_left(shift);
+            let (spec, ids) = Question::new("Example", "Text", actions, 1)
+                .prepare()
+                .unwrap();
+            assert!(resolve(ids.clone(), Outcome::Dismissed) == Outcome::Dismissed);
+            for (key, control) in spec.controls.iter().enumerate() {
+                let id = match control.role {
+                    Role::Regular => 3,
+                    Role::Destructive => 2,
+                    Role::Cancel => 1,
+                };
+                assert!(resolve(ids.clone(), Outcome::Accepted(key)) == Outcome::Accepted(id));
+            }
+        }
+        let too_many = [
+            Action::cancel(1, "Back"),
+            Action::new(2, "One"),
+            Action::new(3, "Two"),
+            Action::new(4, "Three"),
+        ];
+        assert!(
+            Question::new("Example", "Text", too_many, 1)
+                .prepare()
+                .is_err()
+        );
     }
     #[test]
     fn invalid_defaults_and_ambiguous_ids_never_reach_fltk() {

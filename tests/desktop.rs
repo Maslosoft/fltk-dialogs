@@ -8,6 +8,32 @@ fn pump() {
         app::wait_for(0.01).unwrap();
     }
 }
+fn check_three_actions(owner: &Window) {
+    use fltk_dialogs::{Action, Question};
+    for shift in 0..3 {
+        for expected in [1, 2, 3] {
+            let mut actions = [
+                Action::cancel(1, "Identical"),
+                Action::destructive(2, "Identical"),
+                Action::new(3, "Identical"),
+            ];
+            actions.rotate_left(shift);
+            let selected = Rc::new(Cell::new(None));
+            let out = selected.clone();
+            Question::new("Example", "Choose one.", actions, 1)
+                .show(owner, move |r| out.set(Some(r)))
+                .unwrap();
+            pump();
+            let window = app::modal().unwrap();
+            let index = |id: i32| window.children() - 3 + (id - 1 + 3 - shift as i32) % 3;
+            assert!(window.child(index(1)).unwrap().has_focus());
+            window.child(index(expected)).unwrap().do_callback();
+            pump();
+            assert!(selected.get() == Some(Outcome::Accepted(expected)));
+        }
+    }
+}
+
 fn check_choice(owner: &Window) {
     use fltk_dialogs::{Action, Question};
     for reversed in [true, false] {
@@ -118,6 +144,7 @@ fn desktop_lifetime() {
     owner.show();
     pump();
     check_choice(&owner);
+    check_three_actions(&owner);
     owner.hide();
     app::delete_widget(owner);
 }

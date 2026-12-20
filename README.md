@@ -10,10 +10,11 @@ or `Outcome::Dismissed` after retirement. A rejected request returns an
 error without invoking the callback. Keep the optional ticket to dismiss a
 dialog before hiding its owner. See the [gallery](examples/gallery.rs).
 
-Use `Question::new` with typed `Action` IDs for confirmations. Supply
+Use `Question::new` with typed `Action` IDs for two or three choices. Supply
 one cancel action and a safe initial focus ID. Destructive actions use a
 separate outline. The result carries the chosen ID even when labels repeat.
-Closing the window never confirms an action.
+Closing the window never confirms an action. Try **Three actions** in the
+gallery to see independent keep, discard and cancel results.
 
 ## Run the examples
 

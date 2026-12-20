@@ -35,6 +35,36 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
             })
         });
     });
+    let mut three = Button::new(168, 116, 142, 36, "Three actions");
+    #[derive(PartialEq, Eq)]
+    enum Draft {
+        Keep,
+        Forget,
+        Back,
+    }
+    let owner = window.clone();
+    let result = status.clone();
+    three.set_callback(move |_| {
+        let mut output = result.clone();
+        let _ = Question::new(
+            "Example draft",
+            "What should happen to this imaginary draft?",
+            [
+                Action::new(Draft::Keep, "Keep draft"),
+                Action::destructive(Draft::Forget, "Discard"),
+                Action::cancel(Draft::Back, "Cancel"),
+            ],
+            Draft::Back,
+        )
+        .style(Style::dark())
+        .show(&owner, move |choice| {
+            output.set_label(match choice {
+                Outcome::Accepted(Draft::Keep) => "Keep selected",
+                Outcome::Accepted(Draft::Forget) => "Discard selected",
+                Outcome::Accepted(Draft::Back) | Outcome::Dismissed => "No change",
+            })
+        });
+    });
     window.end();
     for (index, button) in [&mut light, &mut dark, &mut chain].into_iter().enumerate() {
         let owner = window.clone();
