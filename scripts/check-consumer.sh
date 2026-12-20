@@ -33,7 +33,11 @@ TOML
 cat > apps/desktop/src/main.rs <<'RUST'
 fn main() {
     #[cfg(feature = "gui")]
-    println!("{}", fltk_dialogs::LOCAL_EDIT);
+    {
+        assert_eq!(fltk::app::crate_version(), "1.5.24");
+        assert!(fltk::app::api_version() > 0);
+        println!("{}", fltk_dialogs::LOCAL_EDIT);
+    }
 }
 RUST
 
