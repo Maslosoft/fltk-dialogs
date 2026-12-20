@@ -47,10 +47,17 @@ what each answer permits and check for stale state before acting.
 each item in its completion. An old dialog handle cannot dismiss the next
 one. Check that the item is still current before applying an answer.
 
+For one startup or shutdown notice, call `Notice::show_standalone()`
+after FLTK initialization, before the event loop begins or after it ends.
+It returns the outcome directly. No application windows may be visible.
+Never call it inside a callback or timer. Stop unrelated event producers
+first. During normal operation use `.show(&owner, callback)`.
+
 ## Run the examples
 
 ```sh
 cargo run --example gallery
+cargo run --example gallery -- --standalone
 cargo test --test desktop -- --ignored --nocapture
 ```
 

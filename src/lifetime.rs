@@ -3,7 +3,11 @@ use crate::{
     presentation::{Layout, WorkArea},
 };
 use fltk::{app, prelude::*, text::TextBuffer, widget::Widget, window::Window};
-use std::{cell::RefCell, marker::PhantomData, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    marker::PhantomData,
+    rc::Rc,
+};
 
 /// A cancellation ticket for one presentation on the UI thread. Dropping
 /// the ticket leaves the dialog open. A ticket never targets a later window.
@@ -63,7 +67,7 @@ impl<T> Slot<T> {
 pub(super) type Completion = Box<dyn FnOnce(Outcome<usize>)>;
 pub(super) struct Active {
     pub window: Window,
-    pub owner: Window,
+    pub owner: Option<Window>,
     pub previous: Option<Widget>,
     pub buffers: Vec<TextBuffer>,
     pub work: WorkArea,
@@ -71,10 +75,53 @@ pub(super) struct Active {
     pub done: Completion,
 }
 thread_local! {
+    static IN_DISPATCH: Cell<bool> = const { Cell::new(false) };
     static CURRENT:RefCell<Slot<Active>>=const{RefCell::new(Slot::new())};
     // One capture-free FLTK check per UI thread. It neither spins an idle
     // loop nor allocates a timer per dialog. Never invoke user code borrowed.
     static WATCH:()={app::add_check(|_| check_owner());};
+}
+
+// A completion can synchronously close its owner or dismiss another ticket.
+// A standalone wait is forbidden through that entire stack, including the
+// interval after retiring the slot when there may no longer be any windows.
+struct Dispatch(bool);
+impl Dispatch {
+    fn enter() -> Self {
+        Self(IN_DISPATCH.replace(true))
+    }
+}
+impl Drop for Dispatch {
+    fn drop(&mut self) {
+        IN_DISPATCH.set(self.0);
+    }
+}
+
+fn require_ui() -> Result<(), Error> {
+    if !app::is_initialized() || !app::is_ui_thread() {
+        return Err(Error::WrongThread);
+    }
+    Ok(())
+}
+
+pub(super) fn standalone(
+    show: impl FnOnce(Box<dyn FnOnce(Outcome<()>)>) -> Result<Dialog, Error>,
+) -> Result<Outcome<()>, Error> {
+    require_ui()?;
+    if IN_DISPATCH.get() || app::first_window().is_some() {
+        return Err(Error::Busy);
+    }
+    let _scope = Dispatch::enter();
+    let result = Rc::new(Cell::new(None));
+    let answer = result.clone();
+    let dialog = show(Box::new(move |out| answer.set(Some(out))))?;
+    // FLTK wait returns false when the last window goes away. A direct
+    // external hide can precede the owner check, so retire any leftover slot.
+    while dialog.is_open() && app::wait() {}
+    dialog.dismiss();
+    // Service the deferred widget deletion even at the end of the program.
+    app::check();
+    result.take().ok_or(Error::NotShown)
 }
 
 fn visible(win: &Window) -> bool {
@@ -83,10 +130,12 @@ fn visible(win: &Window) -> bool {
 fn check_owner() {
     let lost = CURRENT.with_borrow(|slot| {
         let live = slot.value.as_ref()?;
-        (!visible(&live.owner) || !visible(&live.window)).then_some(Dialog {
-            id: slot.generation,
-            local: PhantomData,
-        })
+        (live.owner.as_ref().is_some_and(|w| !visible(w)) || !visible(&live.window)).then_some(
+            Dialog {
+                id: slot.generation,
+                local: PhantomData,
+            },
+        )
     });
     if let Some(ticket) = lost {
         ticket.dismiss();
@@ -107,14 +156,12 @@ fn check_owner() {
         layout.refit(window, work);
     }
 }
-pub(super) fn prepare(owner: &Window) -> Result<Dialog, Error> {
-    if !app::is_initialized() || !app::is_ui_thread() {
-        return Err(Error::WrongThread);
-    }
-    if !visible(owner) {
+pub(super) fn prepare(owner: Option<&Window>) -> Result<Dialog, Error> {
+    require_ui()?;
+    if owner.is_some_and(|w| !visible(w)) {
         return Err(Error::OwnerUnavailable);
     }
-    if app::modal().is_some_and(|w| !w.is_same(owner)) {
+    if app::modal().is_some_and(|w| owner.is_none_or(|o| !w.is_same(o))) {
         return Err(Error::Busy);
     }
     let id = CURRENT.with_borrow(Slot::next)?;
@@ -132,7 +179,8 @@ pub(super) fn finish(ticket: Dialog, result: Outcome<usize>) {
     let Some(mut live) = CURRENT.with_borrow_mut(|slot| slot.take(ticket.id)) else {
         return;
     };
-    let owner_alive = visible(&live.owner);
+    let _scope = Dispatch::enter();
+    let owner_alive = live.owner.as_ref().is_none_or(visible);
     let shown = visible(&live.window);
     if shown {
         live.window.hide();
@@ -149,10 +197,11 @@ pub(super) fn finish(ticket: Dialog, result: Outcome<usize>) {
         }
     });
     if owner_alive
-        && app::modal().is_none_or(|m| m.is_same(&live.owner))
+        && let Some(owner) = live.owner.as_ref()
+        && app::modal().is_none_or(|m| m.is_same(owner))
         && let Some(mut focus) = live.previous
         && !focus.was_deleted()
-        && focus.inside(&live.owner)
+        && focus.inside(owner)
         && focus.active_r()
         && focus.visible_r()
     {
@@ -181,6 +230,22 @@ mod tests {
         assert!(slot.take(first).is_none());
         assert_eq!(slot.take(next), Some(2));
         assert!(slot.next().is_ok());
+    }
+    #[test]
+    fn standalone_requires_initialization_and_dispatch_guards_nest() {
+        assert!(matches!(
+            crate::Notice::new("One", "Two", "Close").show_standalone(),
+            Err(Error::WrongThread)
+        ));
+        {
+            let _callback = Dispatch::enter();
+            {
+                let _nested = Dispatch::enter();
+                assert!(IN_DISPATCH.get());
+            }
+            assert!(IN_DISPATCH.get());
+        }
+        assert!(!IN_DISPATCH.get());
     }
     #[test]
     fn callback_can_open_again_after_release() {

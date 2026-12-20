@@ -110,11 +110,11 @@ pub(super) fn focus_border(widget: &mut impl WidgetBase, style: Style) {
 }
 
 pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialog, Error> {
-    present(owner, spec, None, Report::default(), done)
+    present(Some(owner), spec, None, Report::default(), done)
 }
 
 pub(super) fn present(
-    owner: &Window,
+    owner: Option<&Window>,
     spec: Spec,
     field: Option<Field>,
     report: Report,
@@ -134,10 +134,12 @@ pub(super) fn present(
     {
         return Err(Error::InvalidRequest);
     }
-    let previous = app::focus()
-        .filter(|w| w.inside(owner))
-        .map(|w| w.as_base_widget());
-    let work = app::screen_work_area(owner.screen_num());
+    let previous = owner.and_then(|o| {
+        app::focus()
+            .filter(|w| w.inside(o))
+            .map(|w| w.as_base_widget())
+    });
+    let work = app::screen_work_area(owner.map_or(0, |o| o.screen_num()));
     let (_, _, work_w, work_h) = work;
     let before = (draw::font(), draw::size());
     draw::set_font(style.font, style.size + 3);
@@ -182,14 +184,9 @@ pub(super) fn present(
     });
     draw::set_font(before.0, before.1);
     let (layout, expanded, row, foot) = layout?;
-    let (x, y, w, h) = place(
-        work,
-        (
-            owner.x() + (owner.w() - layout.w) / 2,
-            owner.y() + (owner.h() - layout.h) / 2,
-        ),
-        layout,
-    );
+    let (left, top, width, height) = owner.map_or(work, |o| (o.x(), o.y(), o.w(), o.h()));
+    let center = (left + (width - layout.w) / 2, top + (height - layout.h) / 2);
+    let (x, y, w, h) = place(work, center, layout);
     let mut window = Window::new(x, y, w, h, title.as_str());
     window.set_color(style.surface);
     window.make_modal(true);
@@ -296,7 +293,7 @@ pub(super) fn present(
         ticket,
         Active {
             window,
-            owner: owner.clone(),
+            owner: owner.cloned(),
             previous,
             buffers,
             layout,

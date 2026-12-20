@@ -103,7 +103,7 @@ impl TextPrompt {
         }
         let value = self.field.value.clone();
         presentation::present(
-            owner,
+            Some(owner),
             self.spec,
             Some(self.field),
             Default::default(),

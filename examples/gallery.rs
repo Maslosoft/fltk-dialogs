@@ -75,8 +75,21 @@ fn review_pair(owner: &Window, mut result: Frame, index: u8) {
     });
 }
 
-fn main() -> Result<(), fltk::prelude::FltkError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = app::App::default();
+    if std::env::args_os().any(|arg| arg == "--standalone") {
+        let answer =
+            Notice::new("Standalone", "The sample is ready.", "Acknowledge").show_standalone()?;
+        println!(
+            "{}",
+            if answer == Outcome::Accepted(()) {
+                "Acknowledged"
+            } else {
+                "Dismissed"
+            }
+        );
+        return Ok(());
+    }
     let mut window = Window::new(80, 80, 480, 278, "Dialog gallery");
     let status = Frame::new(12, 12, 456, 40, "Choose a sample");
     let mut light = Button::new(12, 68, 142, 36, "Light");
@@ -238,5 +251,6 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
         });
     }
     window.show();
-    app.run()
+    app.run()?;
+    Ok(())
 }

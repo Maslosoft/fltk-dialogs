@@ -3,6 +3,7 @@
 //! Call on the FLTK thread with a visible owner. Keep pumping events. Closing
 //! the dialog, Escape or losing the owner delivers [`Outcome::Dismissed`].
 //! Presentation errors are returned directly and never run the callback.
+//! For a pre-loop or post-loop notice with no owner, see [`Notice::show_standalone`].
 //!
 //! ```no_run
 //! use fltk::{app, prelude::*, window::Window};
@@ -186,6 +187,35 @@ impl Notice {
     pub fn show(
         self,
         owner: &Window,
+        done: impl FnOnce(Outcome<()>) + 'static,
+    ) -> Result<Dialog, Error> {
+        self.present(Some(owner), done)
+    }
+
+    /// Acknowledge one notice on the initialized UI thread **before** the
+    /// application loop starts or **after** it ends, with no visible windows.
+    /// This drives FLTK only for the lifetime of the notice. Enter on the
+    /// action accepts it. Escape and window close return [`Outcome::Dismissed`].
+    ///
+    /// Never call from an event handler or timer. Use [`Self::show`] while
+    /// running. A visible FLTK window, a dialog completion or a recursive
+    /// standalone call returns [`Error::Busy`]. The host must ensure its
+    /// own event loop is stopped and unrelated callbacks are quiescent.
+    ///
+    /// ```no_run
+    /// use fltk_dialogs::{Notice, Outcome};
+    /// let _app = fltk::app::App::default();
+    /// let answer = Notice::new("Complete", "The report is ready.", "Close")
+    ///     .show_standalone().unwrap();
+    /// if answer == Outcome::Dismissed { println!("Dismissed"); }
+    /// ```
+    pub fn show_standalone(self) -> Result<Outcome<()>, Error> {
+        lifetime::standalone(|done| self.present(None, done))
+    }
+
+    fn present(
+        self,
+        owner: Option<&Window>,
         done: impl FnOnce(Outcome<()>) + 'static,
     ) -> Result<Dialog, Error> {
         let control = presentation::Control {

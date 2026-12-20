@@ -183,6 +183,41 @@ fn check_choice(owner: &Window) {
     }
 }
 
+fn check_standalone() {
+    assert!(matches!(
+        Notice::new("Invalid", "A\0B", "Close").show_standalone(),
+        Err(Error::InvalidRequest)
+    ));
+    for accept in [true, false, true] {
+        let nested = Rc::new(Cell::new(false));
+        let seen = nested.clone();
+        let retired = Rc::new(Cell::new(None));
+        let shown = retired.clone();
+        app::awake_callback(move || {
+            let mut window = app::modal().unwrap();
+            seen.set(matches!(sample().show_standalone(), Err(Error::Busy)));
+            shown.set(Some(window.as_base_widget()));
+            if accept {
+                window.child(window.children() - 1).unwrap().do_callback();
+            } else {
+                window.do_callback();
+            }
+        });
+        let result = sample().show_standalone().unwrap();
+        assert!(nested.get());
+        assert!(
+            result
+                == if accept {
+                    Outcome::Accepted(())
+                } else {
+                    Outcome::Dismissed
+                }
+        );
+        assert!(app::first_window().is_none());
+        assert!(retired.take().unwrap().was_deleted());
+    }
+}
+
 fn sample() -> Notice {
     Notice::new("Results", "Example complete.", "Close")
 }
@@ -191,6 +226,7 @@ fn sample() -> Notice {
 #[ignore = "requires an interactive desktop"]
 fn desktop_lifetime() {
     let _app = app::App::default();
+    check_standalone();
     let mut owner = Window::new(60, 60, 460, 180, "Test owner");
     let mut origin = Button::new(30, 40, 120, 36, "Open");
     owner.end();
@@ -202,6 +238,7 @@ fn desktop_lifetime() {
     ));
     owner.show();
     pump();
+    assert!(matches!(sample().show_standalone(), Err(Error::Busy)));
     origin.take_focus().unwrap();
     let second_owner = owner.clone();
     let count = results.clone();
@@ -274,6 +311,18 @@ fn desktop_lifetime() {
     check_field(&owner);
     check_choice(&owner);
     check_three_actions(&owner);
-    owner.hide();
+    let count = results.clone();
+    let ticket = sample()
+        .show(&owner, move |out| {
+            if out == Outcome::Dismissed && matches!(sample().show_standalone(), Err(Error::Busy)) {
+                count.set(count.get() + 1);
+            }
+        })
+        .unwrap();
     app::delete_widget(owner);
+    pump();
+    ticket.dismiss();
+    assert_eq!(results.get(), 12);
+    assert!(app::first_window().is_none());
+    check_standalone();
 }
