@@ -8,6 +8,48 @@ fn pump() {
         app::wait_for(0.01).unwrap();
     }
 }
+fn check_pair(owner: &Window) {
+    use fltk_dialogs::{Action, Question};
+    let question = |id| {
+        Question::new(
+            "Pair",
+            "Include sample?",
+            [
+                Action::new((id, true), "Include"),
+                Action::cancel((id, false), "Cancel"),
+            ],
+            (id, false),
+        )
+    };
+    let state = Rc::new(Cell::new(0));
+    let result = state.clone();
+    let next_owner = owner.clone();
+    let first = question(1)
+        .show(owner, move |answer| {
+            if answer == Outcome::Accepted((1, true)) {
+                result.set(1);
+                question(2)
+                    .show(&next_owner, move |answer| {
+                        if answer == Outcome::Accepted((2, true)) {
+                            result.set(2);
+                        }
+                    })
+                    .unwrap();
+            }
+        })
+        .unwrap();
+    pump();
+    app::modal().unwrap().child(2).unwrap().do_callback();
+    pump();
+    assert_eq!(state.get(), 1);
+    first.dismiss();
+    let next = app::modal().unwrap();
+    assert!(next.child(3).unwrap().has_focus());
+    next.child(2).unwrap().do_callback();
+    pump();
+    assert_eq!(state.get(), 2);
+    assert!(app::modal().is_none());
+}
 fn check_details(owner: &Window) {
     use fltk_dialogs::Severity;
     let result = Rc::new(Cell::new(0));
@@ -227,6 +269,7 @@ fn desktop_lifetime() {
     assert_eq!(results.get(), 11);
     owner.show();
     pump();
+    check_pair(&owner);
     check_details(&owner);
     check_field(&owner);
     check_choice(&owner);

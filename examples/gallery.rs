@@ -53,6 +53,28 @@ fn review_sample(owner: &Window, mut status: Frame, available: bool) {
     });
 }
 
+fn review_pair(owner: &Window, mut result: Frame, index: u8) {
+    let next = owner.clone();
+    let _ = Question::new(
+        "Review pair",
+        format!("Include sample {index} of 2?"),
+        [
+            Action::new((index, true), "Include"),
+            Action::cancel((index, false), "Cancel"),
+        ],
+        (index, false),
+    )
+    .show(owner, move |choice| {
+        if choice != Outcome::Accepted((index, true)) {
+            result.set_label("Pair canceled");
+        } else if index == 1 {
+            review_pair(&next, result, 2);
+        } else {
+            result.set_label("Both samples included");
+        }
+    });
+}
+
 fn main() -> Result<(), fltk::prelude::FltkError> {
     let app = app::App::default();
     let mut window = Window::new(80, 80, 480, 278, "Dialog gallery");
@@ -177,6 +199,10 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
         let status = status.clone();
         control.set_callback(move |_| review_sample(&owner, status.clone(), available));
     }
+    let mut pair = Button::new(324, 212, 142, 36, "Review pair");
+    let pair_owner = window.clone();
+    let pair_result = status.clone();
+    pair.set_callback(move |_| review_pair(&pair_owner, pair_result.clone(), 1));
     window.end();
     for (index, button) in [&mut light, &mut dark, &mut chain].into_iter().enumerate() {
         let owner = window.clone();

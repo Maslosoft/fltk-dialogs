@@ -43,6 +43,10 @@ Build the action list from the choices actually available. The gallery's
 the second question only from the first completion. The caller must track
 what each answer permits and check for stale state before acting.
 
+**Review pair** asks twice with the same labels. Capture the identity of
+each item in its completion. An old dialog handle cannot dismiss the next
+one. Check that the item is still current before applying an answer.
+
 ## Run the examples
 
 ```sh
