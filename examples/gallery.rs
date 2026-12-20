@@ -7,9 +7,55 @@ enum Removal {
     Remove,
 }
 
+#[derive(PartialEq, Eq)]
+enum Review {
+    Continue,
+    Another,
+    Cancel,
+}
+
+fn review_sample(owner: &Window, mut status: Frame, available: bool) {
+    use Review::*;
+    let mut actions = vec![
+        Action::new(Another, "Choose another"),
+        Action::cancel(Cancel, "Cancel"),
+    ];
+    let message = if available {
+        actions.insert(0, Action::destructive(Continue, "Replace"));
+        "Replace the synthetic sample?"
+    } else {
+        "This sample is unavailable. Choose another or cancel."
+    };
+    let next = owner.clone();
+    let _ = Question::new("Review sample", message, actions, Cancel).show(owner, move |result| {
+        match result {
+            Outcome::Accepted(Continue) => {
+                let _ = Question::new(
+                    "Second approval",
+                    "Remove the optional tags too?",
+                    [
+                        Action::destructive(Continue, "Remove tags"),
+                        Action::cancel(Cancel, "Cancel"),
+                    ],
+                    Cancel,
+                )
+                .show(&next, move |result| {
+                    status.set_label(if result == Outcome::Accepted(Continue) {
+                        "Both approved"
+                    } else {
+                        "No change"
+                    })
+                });
+            }
+            Outcome::Accepted(Another) => status.set_label("Alternative chosen"),
+            _ => status.set_label("No change"),
+        }
+    });
+}
+
 fn main() -> Result<(), fltk::prelude::FltkError> {
     let app = app::App::default();
-    let mut window = Window::new(80, 80, 480, 230, "Dialog gallery");
+    let mut window = Window::new(80, 80, 480, 278, "Dialog gallery");
     let status = Frame::new(12, 12, 456, 40, "Choose a sample");
     let mut light = Button::new(12, 68, 142, 36, "Light");
     let mut dark = Button::new(168, 68, 142, 36, "Dark report");
@@ -123,6 +169,13 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
             };
             let _=report.show(&owner,move |_| output.set_label("Report closed"));
         });
+    }
+    let mut limited = Button::new(12, 212, 142, 36, "Limited choices");
+    let mut staged = Button::new(168, 212, 142, 36, "Two approvals");
+    for (available, control) in [(false, &mut limited), (true, &mut staged)] {
+        let owner = window.clone();
+        let status = status.clone();
+        control.set_callback(move |_| review_sample(&owner, status.clone(), available));
     }
     window.end();
     for (index, button) in [&mut light, &mut dark, &mut chain].into_iter().enumerate() {

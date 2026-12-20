@@ -38,6 +38,11 @@ no write acknowledgment. The button displays **Copy sent** or **Copy
 failed**. The report remains selectable. Embedded NUL in displayed text
 is rejected before presentation.
 
+Build the action list from the choices actually available. The gallery's
+**Limited choices** omits an unavailable action. **Two approvals** opens
+the second question only from the first completion. The caller must track
+what each answer permits and check for stale state before acting.
+
 ## Run the examples
 
 ```sh
