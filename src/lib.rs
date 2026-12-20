@@ -23,6 +23,11 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+// Keep the public quick-start snippets in sync with the actual API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme {}
+
 mod diagnostics;
 pub use diagnostics::Severity;
 mod field;

@@ -57,7 +57,7 @@ for option in --no-default-features --features=audio; do
 done
 
 # Only this temporary copy receives the probe. No git operation between builds.
-printf '\npub const LOCAL_EDIT: u8 = 1;\n' >> fltk-dialogs/src/lib.rs
+printf '\n/// Identifies this disposable build.\npub const LOCAL_EDIT: u8 = 1;\n' >> fltk-dialogs/src/lib.rs
 test "$(cargo run --quiet --locked --features gui)" = 1
 sed -i 's/LOCAL_EDIT: u8 = 1;/LOCAL_EDIT: u8 = 22;/' fltk-dialogs/src/lib.rs
 test "$(cargo run --quiet --locked --features gui)" = 22

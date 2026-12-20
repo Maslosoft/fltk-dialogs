@@ -1,6 +1,6 @@
 # fltk-dialogs
 
-A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). The aim is to make common dialogs easy to read, safe to dismiss and consistent with the window that opened them.
+A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). See [usage examples](#usage) for notices, questions and text prompts.
 
 Use `Notice::new(title, message, acknowledgment).show(&owner, callback)`
 on the FLTK thread. Messages are selectable and scroll inside a resizable
@@ -53,6 +53,88 @@ It returns the outcome directly. No application windows may be visible.
 Never call it inside a callback or timer. Stop unrelated event producers
 first. During normal operation use `.show(&owner, callback)`.
 
+## Usage
+
+Each example uses a single UI thread. The examples that take `owner`
+expect a visible FLTK window and an event loop that keeps running.
+A returned `Dialog` is an optional cancellation handle.
+
+### Information and diagnostics
+
+```no_run
+use fltk::{app, prelude::*, window::Window};
+use fltk_dialogs::{Notice, Severity, Style};
+
+let app = app::App::default();
+let mut owner = Window::new(80, 80, 480, 260, "Examples");
+owner.end();
+owner.show();
+Notice::new("Results", "Two entries need attention.", "Close")
+    .severity(Severity::Warning)
+    .details("Rows 4 and 7 are missing labels.")
+    .style(Style::dark())
+    .show(&owner, |_| println!("Review closed")).unwrap();
+app.run().unwrap();
+```
+
+Omit `.severity(...)`, `.details(...)` and `.style(...)` for a plain,
+light notice. Use `Severity::Error` to identify a failure.
+
+### Two or three choices
+
+```rust
+use fltk_dialogs::{Action, Dialog, Error, Outcome, Question};
+
+#[derive(PartialEq, Eq)]
+enum Choice { Save, Discard, Cancel }
+
+fn review(owner: &fltk::window::Window) -> Result<Dialog, Error> {
+    use Choice::*;
+    Question::new("Review draft", "Save this draft?", [
+        Action::new(Save, "Save"),
+        Action::destructive(Discard, "Discard"),
+        Action::cancel(Cancel, "Cancel"),
+    ], Cancel).show(owner, |answer| match answer {
+        Outcome::Accepted(Save) => println!("Save requested"),
+        Outcome::Accepted(Discard) => println!("Discard requested"),
+        Outcome::Accepted(Cancel) | Outcome::Dismissed => {}
+    })
+}
+```
+
+Remove the Save action when only Discard and Cancel are available.
+
+### Validated or masked text
+
+```rust
+use fltk_dialogs::{Dialog, Error, Outcome, TextPrompt};
+
+fn ask(owner: &fltk::window::Window, mask: bool) -> Result<Dialog, Error> {
+    let prompt = TextPrompt::new("Sample", "Enter a short code", "Use", "Cancel")
+        .validate(|s| match s.chars().count() {
+            1..=8 => Ok(()),
+            _ => Err("Use 1 to 8 characters.".into()),
+        });
+    let prompt = if mask { prompt.masked() } else { prompt.initial("ABC") };
+    prompt.show(owner, |answer| {
+        if let Outcome::Accepted(_) = answer { println!("Code accepted"); }
+    })
+}
+```
+
+### Standalone acknowledgment
+
+Only use this form at a quiet startup or shutdown boundary.
+
+```no_run
+use fltk_dialogs::{Notice, Outcome};
+
+let _app = fltk::app::App::default();
+let result = Notice::new("Summary", "The check finished.", "Done")
+    .show_standalone().unwrap();
+if result == Outcome::Dismissed { println!("Dismissed"); }
+```
+
 ## Run the examples
 
 ```sh
@@ -76,7 +158,7 @@ Use a graphical desktop with Rust through rustup. The [toolchain file](rust-tool
 cargo run --example baseline
 ```
 
-Click **Information**, **Warning** or **Question**. The question reports your choice in the parent window. It never writes a file. The same example runs without Audio Editor.
+Click **Information**, **Warning** or **Question**. The question reports your choice in the parent window. It never writes a file. It runs independently of any host application.
 
 ## Build with a host application
 
