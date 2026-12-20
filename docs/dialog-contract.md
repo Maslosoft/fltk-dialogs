@@ -33,6 +33,10 @@ Use a callback-based API for the running application. A synchronous convenience 
 
 Use the host font and palette when supplied. Provide light and dark defaults and a visible focus outline. Use consistent spacing, restrained borders, a clear title hierarchy and a compact action row. A severity icon supplements a text label. Support a caller-provided SVG and a usable fallback without changing process-wide styling.
 
+Plain text shares the window surface. A caller can explicitly request an inset report or a captioned image. Keep the text selectable in every mode. Show a vertical scrollbar only when wrapped text overflows. Recheck after resizing, validation and disclosure changes. Return to the original surface when details collapse.
+
+Separate the action row from the body with a divider. Keep the measured button widths and gaps when resizing. Use the same bold face to measure and draw labels. Primary and destructive buttons use separate fills with a shared label color. A neutral Cancel keeps its visible safe focus.
+
 Measure text with the effective font. Fit the window to the parent's monitor work area. Wrap messages and labels, allow long content to scroll or be selected, keep actions reachable and reposition when the scale changes. Check short and very long text, long unbroken paths, localized buttons, 100%, 150% and 200% scaling. Record what you actually tested.
 
 ## Ownership boundary

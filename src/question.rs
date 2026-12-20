@@ -1,6 +1,6 @@
 //! Stable identities for modal choices.
 use crate::{
-    Dialog, Error, Outcome, Style,
+    Content, Dialog, Error, Outcome, Style,
     presentation::{self, Control, Spec},
 };
 use fltk::window::Window;
@@ -66,7 +66,7 @@ impl<A> Action<A> {
 /// ```
 pub struct Question<A> {
     title: String,
-    message: String,
+    message: Content,
     actions: Vec<Action<A>>,
     initial: A,
     style: Style,
@@ -76,7 +76,7 @@ impl<A: Eq + 'static> Question<A> {
     /// should receive focus. A destructive default is rejected.
     pub fn new(
         title: impl Into<String>,
-        message: impl Into<String>,
+        message: impl Into<Content>,
         actions: impl IntoIterator<Item = Action<A>>,
         initial: A,
     ) -> Self {

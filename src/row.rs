@@ -1,6 +1,12 @@
 //! Text and role travel with their action. Geometry never determines consent.
 use crate::{Dialog, Error, Outcome, Style, lifetime, question::Role};
-use fltk::{button::Button, draw, enums::FrameType, prelude::*};
+use fltk::{
+    button::Button,
+    draw,
+    enums::{Color, Font, FrameType},
+    prelude::*,
+    window::Window,
+};
 
 pub(super) struct Control {
     pub label: String,
@@ -80,9 +86,13 @@ impl Row {
             // when the label is drawn by hand.
             button.set_label(&control.label.replace('&', "&&"));
             button.set_frame(FrameType::FlatBox);
-            button.set_color(style.surface);
+            let (background, ink) = colors(control.role, style);
+            button.set_color(background);
+            button.set_label_color(ink);
+            button.set_label_size(style.size);
+            button.set_label_font(button_font(style.font));
             button.set_visible_focus();
-            button.draw(move |b| draw_action(b, &lines, control.role, style));
+            button.draw(move |b| draw_action(b, &lines, style));
             button.set_callback(move |_| lifetime::finish(ticket, Outcome::Accepted(key)));
             if control.initial {
                 initial = Some(button.clone())
@@ -93,30 +103,71 @@ impl Row {
         (buttons, initial.expect("validated safe action"))
     }
 }
-pub(super) fn draw_action(b: &Button, lines: &[String], role: Role, style: Style) {
-    let (x, y, w, h) = (b.x(), b.y(), b.w(), b.h());
-    let (background, ink) = match role {
-        Role::Destructive => (style.field, style.danger),
+/// Measure and draw with the very same bold face.
+pub(super) fn button_font(font: Font) -> Font {
+    match font {
+        Font::Courier | Font::CourierBold => Font::CourierBold,
+        Font::CourierItalic | Font::CourierBoldItalic => Font::CourierBoldItalic,
+        Font::Times | Font::TimesBold => Font::TimesBold,
+        Font::TimesItalic | Font::TimesBoldItalic => Font::TimesBoldItalic,
+        Font::HelveticaItalic | Font::HelveticaBoldItalic => Font::HelveticaBoldItalic,
+        Font::Screen | Font::ScreenBold => Font::ScreenBold,
+        _ => Font::HelveticaBold,
+    }
+}
+
+// FLTK scales children horizontally with the resizable body, including
+// buttons below it. Restore measured widths and the original right offsets
+// on every resize. Hidden disclosure actions keep their reserved positions.
+pub(super) fn anchor(window: &mut Window, buttons: &[Button], style: Style) {
+    let mut anchors = buttons
+        .iter()
+        .map(|b| {
+            (
+                b.clone(),
+                window.w() - b.x(),
+                window.h() - b.y(),
+                b.w(),
+                b.h(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let footer = window.h() - buttons[0].y() + 14;
+    let rule = Color::color_average(style.surface, style.text, 0.81);
+    window.draw(move |win| {
+        draw::draw_rect_fill(0, win.h() - footer, win.w(), 1, rule);
+    });
+    window.resize_callback(move |win, _, _, w, h| {
+        for (button, right, bottom, bw, bh) in &mut anchors {
+            button.resize(w - *right, h - *bottom, *bw, *bh);
+        }
+        win.redraw();
+    });
+}
+
+fn colors(role: Role, style: Style) -> (Color, Color) {
+    match role {
+        Role::Destructive => (style.danger_fill, style.on_accent),
         Role::Cancel => (style.field, style.text),
         Role::Regular => (style.accent, style.on_accent),
+    }
+}
+
+pub(super) fn draw_action(b: &Button, lines: &[String], style: Style) {
+    let (x, y, w, h) = (b.x(), b.y(), b.w(), b.h());
+    let background = if b.value() {
+        Color::color_average(b.color(), b.label_color(), 0.82)
+    } else {
+        b.color()
     };
     draw::draw_rect_fill(x, y, w, h, style.surface);
-    draw::draw_rect_fill(
-        x + 3,
-        y + 3,
-        w - 6,
-        h - 6,
-        if b.value() { style.focus } else { background },
-    );
-    if role == Role::Destructive {
-        draw::draw_rect_with_color(x + 3, y + 3, w - 6, h - 6, style.danger);
-    }
+    draw::draw_rbox(x + 3, y + 3, w - 6, h - 6, 3, true, background);
     if b.has_focus() {
         draw::draw_rect_with_color(x, y, w, h, style.focus);
         draw::draw_rect_with_color(x + 1, y + 1, w - 2, h - 2, style.focus);
     }
-    draw::set_font(style.font, style.size);
-    draw::set_draw_color(if b.value() { style.on_accent } else { ink });
+    draw::set_font(b.label_font(), b.label_size());
+    draw::set_draw_color(b.label_color());
     let step = draw::height();
     let mut baseline = y + (h - step * lines.len() as i32) / 2 + step - draw::descent();
     for line in lines {
@@ -132,6 +183,22 @@ pub(super) fn draw_action(b: &Button, lines: &[String], role: Role, style: Style
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn button_colors_follow_roles_in_both_palettes() {
+        for style in [Style::light(), Style::dark()] {
+            assert_eq!(colors(Role::Regular, style), (style.accent, Color::White));
+            assert_eq!(
+                colors(Role::Destructive, style),
+                (style.danger_fill, Color::White)
+            );
+            assert_eq!(colors(Role::Cancel, style), (style.field, style.text));
+            assert_ne!(style.danger_fill, style.accent);
+        }
+        assert_eq!(button_font(Font::Helvetica), Font::HelveticaBold);
+        assert_eq!(button_font(Font::TimesItalic), Font::TimesBoldItalic);
+        assert_eq!(button_font(Font::CourierBold), Font::CourierBold);
+    }
+
     #[test]
     fn long_unicode_labels_keep_all_characters_and_stay_inside_the_row() {
         let text = "Bardzo długa etykieta @ & % ".repeat(3);

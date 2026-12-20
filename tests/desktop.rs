@@ -1,6 +1,6 @@
 //! Run separately on a real desktop, never as part of the display-free suite.
-use fltk::{app, button::Button, prelude::*, window::Window};
-use fltk_dialogs::{Error, Notice, Outcome};
+use fltk::{app, button::Button, draw, enums::Font, image::SvgImage, prelude::*, window::Window};
+use fltk_dialogs::{Content, Error, Notice, Outcome, Style};
 use std::{cell::Cell, rc::Rc};
 
 fn pump() {
@@ -8,6 +8,84 @@ fn pump() {
         app::wait_for(0.01).unwrap();
     }
 }
+fn has_scrollbar(area: &impl WidgetExt) -> bool {
+    let group = area.as_group().expect("selectable message");
+    (0..group.children()).any(|i| group.child(i).unwrap().visible())
+}
+
+fn check_message_fit(owner: &Window) {
+    for text in ["Example complete.", "Ścieżka próbna.wav\n@origin & 50%"] {
+        let ticket = Notice::new("Results", text, "Close")
+            .show(owner, |_| {})
+            .unwrap();
+        pump();
+        let dialog = app::modal().unwrap();
+        let area = dialog.child(1).unwrap();
+        assert!(!has_scrollbar(&area), "fitting messages need no scrollbar");
+        assert_eq!(area.color(), dialog.color());
+        ticket.dismiss();
+        pump();
+    }
+
+    let style = Style::dark();
+    let ticket = Notice::new("Report", Content::report("Two entries."), "Done")
+        .style(style)
+        .show(owner, |_| {})
+        .unwrap();
+    pump();
+    let dialog = app::modal().unwrap();
+    let area = dialog.child(1).unwrap();
+    assert_eq!(area.color(), style.field);
+    assert!(!has_scrollbar(&area));
+    ticket.dismiss();
+    pump();
+
+    let ticket = Notice::new(
+        "Results",
+        "A long sentence with many words. ".repeat(20),
+        "Close",
+    )
+    .show(owner, |_| {})
+    .unwrap();
+    pump();
+    let mut dialog = app::modal().unwrap();
+    let area = dialog.child(1).unwrap();
+    let (x, y) = (dialog.x(), dialog.y());
+    dialog.resize(x, y, 340, 185);
+    pump();
+    assert!(has_scrollbar(&area));
+    dialog.resize(x, y, 700, 400);
+    pump();
+    assert!(!has_scrollbar(&area));
+    ticket.dismiss();
+    pump();
+}
+
+fn check_picture(owner: &Window) {
+    let source = SvgImage::from_data(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300"><rect width="900" height="300" fill="teal"/></svg>"#,
+    ).unwrap();
+    let ticket = Notice::new("Chart", Content::image(&source, "Five readings."), "Done")
+        .show(owner, |_| {})
+        .unwrap();
+    pump();
+    let mut window = app::modal().unwrap();
+    let image = window.child(1).unwrap();
+    let caption = window.child(2).unwrap();
+    let action = window.child(3).unwrap();
+    for width in [340, 620] {
+        window.resize(window.x(), window.y(), width, window.h());
+        pump();
+        assert!(image.h() > 0 && image.h() <= 180 && image.w() < window.w());
+        assert!(image.y() + image.h() < caption.y());
+        assert!(!has_scrollbar(&caption));
+        assert!(caption.y() + caption.h() < action.y() && action.has_focus());
+        assert_eq!((source.w(), source.h()), (900, 300));
+    }
+    ticket.dismiss();
+    pump();
+}
+
 fn check_pair(owner: &Window) {
     use fltk_dialogs::{Action, Question};
     let question = |id| {
@@ -61,24 +139,49 @@ fn check_details(owner: &Window) {
         .show(owner, move |_| out.set(out.get() + 1))
         .unwrap();
     pump();
-    let window = app::modal().unwrap();
-    let compact = window.h();
+    let mut window = app::modal().unwrap();
+    let area = window.child(1).unwrap();
+    assert_eq!(area.color(), window.color());
+    assert!(!has_scrollbar(&area));
+    let compact = (window.w(), window.h());
     let mut disclosure = window.child(3).unwrap();
     assert!(!window.child(2).unwrap().visible());
     assert!(window.child(4).unwrap().has_focus());
     disclosure.do_callback();
     pump();
     assert!(window.child(2).unwrap().visible() && disclosure.has_focus());
-    assert!(window.h() >= compact);
-    for child in 2..window.children() {
-        let b = window.child(child).unwrap();
-        assert!(
-            b.x() >= 0 && b.y() >= 0 && b.x() + b.w() <= window.w() && b.y() + b.h() <= window.h()
-        );
+    assert!(window.h() >= compact.1);
+    assert_eq!(area.color(), Style::light().field);
+    let widths = (2..window.children())
+        .map(|i| window.child(i).unwrap().w())
+        .collect::<Vec<_>>();
+    for (w, h) in [(compact.0, 200), (740, 330)] {
+        window.resize(window.x(), window.y(), w, h);
+        pump();
+        assert!(has_scrollbar(&area));
+        let mut previous_right = 0;
+        for (child, width) in (2..window.children()).zip(&widths) {
+            let b = window.child(child).unwrap();
+            assert!(
+                b.x() > previous_right && b.y() > area.y() + area.h(),
+                "window {w}x{h}, child {child} at {}x{}, previous edge {previous_right}, area bottom {}",
+                b.x(),
+                b.y(),
+                area.y() + area.h()
+            );
+            assert!(b.x() + b.w() <= window.w() && b.y() + b.h() <= window.h());
+            assert_eq!(b.w(), *width);
+            assert_eq!(b.label_font(), Font::HelveticaBold);
+            draw::set_font(b.label_font(), b.label_size());
+            assert!(draw::width(&b.label().replace("&&", "&")) < f64::from(b.w()));
+            previous_right = b.x() + b.w();
+        }
     }
     disclosure.do_callback();
     pump();
-    assert!(!window.child(2).unwrap().visible() && window.h() == compact);
+    assert!(!window.child(2).unwrap().visible() && (window.w(), window.h()) == compact);
+    assert_eq!(area.color(), window.color());
+    assert!(!has_scrollbar(&area));
     assert_eq!(result.get(), 0);
     ticket.dismiss();
     pump();
@@ -110,6 +213,7 @@ fn check_field(owner: &Window) {
     pump();
     assert!(ticket.is_open() && field.has_focus());
     assert!(window.child(5).unwrap().visible());
+    assert!(!has_scrollbar(&window.child(5).unwrap()));
     assert!(answer.take().is_none());
     ticket.dismiss();
     pump();
@@ -153,6 +257,17 @@ fn check_three_actions(owner: &Window) {
             let window = app::modal().unwrap();
             let index = |id: i32| window.children() - 3 + (id - 1 + 3 - shift as i32) % 3;
             assert!(window.child(index(1)).unwrap().has_focus());
+            assert!(!has_scrollbar(&window.child(1).unwrap()));
+            let palette = Style::light();
+            for (id, fill, ink) in [
+                (1, palette.field, palette.text),
+                (2, palette.danger_fill, palette.on_accent),
+                (3, palette.accent, palette.on_accent),
+            ] {
+                let b = window.child(index(id)).unwrap();
+                assert_eq!((b.color(), b.label_color()), (fill, ink));
+                assert_eq!(b.label_font(), Font::HelveticaBold);
+            }
             window.child(index(expected)).unwrap().do_callback();
             pump();
             assert!(selected.get() == Some(Outcome::Accepted(expected)));
@@ -306,6 +421,8 @@ fn desktop_lifetime() {
     assert_eq!(results.get(), 11);
     owner.show();
     pump();
+    check_message_fit(&owner);
+    check_picture(&owner);
     check_pair(&owner);
     check_details(&owner);
     check_field(&owner);

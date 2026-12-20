@@ -1,7 +1,7 @@
 //! Optional severity and disclosure. All text destined for the clipboard
 //! comes from the details argument, never the active input or a log stream.
 use crate::{
-    Dialog, Error, Style,
+    Dialog, Error, Style, content,
     presentation::{Control, Layout, place},
     question::Role,
     row::draw_action,
@@ -122,6 +122,7 @@ fn copy_label(details: &str, write: impl FnOnce(&str) -> bool) -> &'static str {
 pub(super) struct Disclosure {
     pub ticket: Dialog,
     pub style: Style,
+    pub line: i32,
     pub collapsed: Layout,
     pub expanded: Layout,
     pub summary: String,
@@ -131,12 +132,13 @@ impl Disclosure {
     pub fn attach(self, buttons: &mut [Button], mut area: TextDisplay, mut buffer: TextBuffer) {
         for b in &mut buttons[..2] {
             b.draw(move |button| {
-                draw_action(button, &[button.label()], Role::Cancel, self.style);
+                draw_action(button, &[button.label()], self.style);
             });
         }
         let mut copy = buttons[0].clone();
         copy.hide();
         let mut open = false;
+        let compact_color = area.color();
         let expanded = format!("{}\n\n{}", self.summary, self.details);
         copy.set_callback(move |button| {
             if self.ticket.is_open() {
@@ -163,10 +165,17 @@ impl Disclosure {
                 buffer.set_text(&self.summary);
                 self.collapsed
             };
+            area.set_color(if open {
+                self.style.field
+            } else {
+                compact_color
+            });
             area.scroll(1, 0);
             let work = app::screen_work_area(window.screen_num());
             let (x, y, w, h) = place(work, (window.x(), window.y()), layout);
             window.resize(x, y, w, h);
+            // Disclosure can change the text without changing either dimension.
+            content::reflow(&mut area, &buffer, self.line);
             window.redraw();
             let _ = toggle.take_focus();
         });

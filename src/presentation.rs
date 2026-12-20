@@ -1,16 +1,16 @@
 use crate::{
-    Dialog, Error, Style,
+    Content, Dialog, Error, Style, content,
     diagnostics::{Disclosure, Report},
     field::Field,
     lifetime::{self, Active, Completion},
-    row::Row,
+    row::{self, Row},
 };
 use fltk::{
     app, draw,
     enums::{Event, FrameType, Key},
     frame::Frame,
     prelude::*,
-    text::{TextBuffer, TextDisplay, WrapMode},
+    text::{TextBuffer, TextDisplay},
     window::Window,
 };
 
@@ -19,7 +19,7 @@ const HEAD: i32 = 46;
 pub(super) use crate::row::Control;
 pub(super) struct Spec {
     pub title: String,
-    pub message: String,
+    pub message: Content,
     pub style: Style,
     pub controls: Vec<Control>,
 }
@@ -64,7 +64,7 @@ fn measure(
     let max_w = area.0 - 48;
     let max_h = area.1 - 88;
     let (button_w, foot) = row;
-    let min_h = HEAD + foot + (2 * line + 18);
+    let min_h = HEAD + foot + line + 16;
     let min_w = 300.max(button_w.saturating_add(2 * PAD));
     if min_h > max_h || min_w > max_w {
         return Err(Error::NoSpace);
@@ -80,7 +80,7 @@ fn measure(
     });
     let h = rows
         .saturating_mul(line)
-        .saturating_add(HEAD + foot + 20)
+        .saturating_add(HEAD + foot + 16)
         .clamp(min_h, max_h.min(680).max(min_h));
     Ok(Layout { w, h, min_w, min_h })
 }
@@ -127,6 +127,17 @@ pub(super) fn present(
         style,
         mut controls,
     } = spec;
+    let Content {
+        text: message,
+        inset,
+        image,
+    } = message;
+    if image
+        .as_ref()
+        .is_some_and(|im| im.was_deleted() || im.w() <= 0 || im.h() <= 0)
+    {
+        return Err(Error::InvalidRequest);
+    }
     report.prepare(&mut controls)?;
     if controls
         .iter()
@@ -146,70 +157,88 @@ pub(super) fn present(
     let caption = report.title(&title);
     let title_w = (draw::width(&caption).ceil() as i32)
         .saturating_add(if report.severity.is_some() { 32 } else { 0 });
-    draw::set_font(style.font, style.size);
+    draw::set_font(row::button_font(style.font), style.size);
     let row = Row::measure(
         controls,
         (work_w - 48 - 2 * PAD).min(960),
         draw::height(),
         |s| draw::width(s).ceil() as i32,
     );
+    draw::set_font(style.font, style.size);
+    let line = draw::height();
     let field_h = if field.is_some() {
-        Field::height(draw::height())
+        Field::height(line)
     } else {
         0
     };
     let layout = row.and_then(|row| {
         let foot = row.height + 30 + field_h;
+        let (title_w, picture) = if let Some(im) = image.as_ref() {
+            let room = work_h - 88 - HEAD - foot - line - 16;
+            if room < 12 {
+                return Err(Error::NoSpace);
+            }
+            (
+                title_w.max(im.w().min(640)),
+                im.h().min(180).min(room - 10) + 10,
+            )
+        } else {
+            (title_w, 0)
+        };
         let measure_text = |text: &str| {
             measure(
                 (work_w, work_h),
-                draw::height(),
+                line,
                 title_w,
                 &text
                     .split('\n')
                     .map(|s| draw::width(s).ceil() as i32)
                     .collect::<Vec<_>>(),
-                (row.width, foot),
+                (row.width, foot + picture),
             )
         };
-        let mut compact = measure_text(&message)?;
+        let compact = measure_text(&message)?;
         let expanded = if let Some(extra) = &report.details {
-            let extended = measure_text(&format!("{message}\n\n{extra}"))?;
-            compact.w = extended.w;
-            extended
+            measure_text(&format!("{message}\n\n{extra}"))?
         } else {
             compact
         };
-        Ok((compact, expanded, row, foot))
+        Ok((compact, expanded, row, foot, picture))
     });
     draw::set_font(before.0, before.1);
-    let (layout, expanded, row, foot) = layout?;
+    let (layout, expanded, row, foot, picture) = layout?;
     let (left, top, width, height) = owner.map_or(work, |o| (o.x(), o.y(), o.w(), o.h()));
     let center = (left + (width - layout.w) / 2, top + (height - layout.h) / 2);
     let (x, y, w, h) = place(work, center, layout);
     let mut window = Window::new(x, y, w, h, title.as_str());
     window.set_color(style.surface);
     window.make_modal(true);
-    let mut heading = Frame::new(PAD, 0, w - 2 * PAD, HEAD, None);
+    // Align with the native text display’s inner left margin.
+    let mut heading = Frame::new(PAD + 3, 0, w - 2 * PAD - 3, HEAD, None);
     report.heading(&mut heading, caption, style);
-    let mut body = TextDisplay::new(PAD, HEAD, w - 2 * PAD, h - HEAD - foot, None);
+    if let Some(image) = image {
+        content::illustration(image, PAD, HEAD, w - 2 * PAD, picture - 10);
+    }
+    let top = HEAD + picture;
+    let mut body = TextDisplay::new(PAD, top, w - 2 * PAD, h - top - foot - 10, None);
     let mut buffer = TextBuffer::default();
     buffer.set_text(&message);
     body.set_buffer(buffer.clone());
     body.set_frame(FrameType::FlatBox);
     focus_border(&mut body, style);
-    body.set_color(style.field);
+    body.set_color(if inset { style.field } else { style.surface });
     body.set_selection_color(style.accent);
     body.set_text_color(style.text);
     body.set_text_font(style.font);
     body.set_text_size(style.size);
     body.set_scrollbar_size(14);
-    body.wrap_mode(WrapMode::AtBounds, 0);
+    content::watch(&mut body, &buffer, line);
     let (mut buttons, mut button) = row.build(ticket, style, w - PAD, h - foot + field_h + 14);
     if let Some(details) = report.details {
         Disclosure {
             ticket,
             style,
+            line,
             collapsed: layout,
             expanded,
             summary: message,
@@ -230,6 +259,7 @@ pub(super) fn present(
     });
     window.end();
     window.resizable(&body);
+    row::anchor(&mut window, &buttons, style);
     window.size_range(layout.min_w, layout.min_h, 0, 0);
     window.set_callback(move |_| ticket.dismiss());
     window.super_handle_first(false);
@@ -276,7 +306,7 @@ pub(super) fn present(
                 }
             }
             _ if edit.as_ref().is_some_and(|field| field.has_focus()) => return false,
-            Key::End => {
+            Key::End if !message_area.scrollbar_align().is_empty() => {
                 message_area.scroll(message_area.count_lines(0, buffer.length(), true) + 1, 0)
             }
             Key::Home => message_area.scroll(1, 0),

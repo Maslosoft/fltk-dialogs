@@ -1,6 +1,7 @@
 //! A synthetic, file-free example using the same presentation as consumers.
-use fltk::{app, button::Button, frame::Frame, prelude::*, window::Window};
-use fltk_dialogs::{Action, Notice, Outcome, Question, Severity, Style, TextPrompt};
+//! See `examples/README.md` for screenshots and the steps for each control.
+use fltk::{app, button::Button, frame::Frame, image::SvgImage, prelude::*, window::Window};
+use fltk_dialogs::{Action, Content, Notice, Outcome, Question, Severity, Style, TextPrompt};
 #[derive(PartialEq, Eq)]
 enum Removal {
     Keep,
@@ -90,7 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
-    let mut window = Window::new(80, 80, 480, 278, "Dialog gallery");
+    let mut window = Window::new(80, 80, 480, 314, "Dialog gallery");
     let status = Frame::new(12, 12, 456, 40, "Choose a sample");
     let mut light = Button::new(12, 68, 142, 36, "Light");
     let mut dark = Button::new(168, 68, 142, 36, "Dark report");
@@ -216,6 +217,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pair_owner = window.clone();
     let pair_result = status.clone();
     pair.set_callback(move |_| review_pair(&pair_owner, pair_result.clone(), 1));
+    let mut preview = Button::new(12, 260, 454, 36, "Image with caption");
+    let chart = SvgImage::from_data(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="260" height="90">
+        <path stroke="#b3c5cd" d="M0 20H260M0 50H260M0 80H260"/>
+        <path fill="#79b8bb" d="M10 80V52H42V80ZM62 80V33H94V80ZM166 80V44H198V80ZM218 80V61H250V80Z"/>
+        <path fill="#14636f" d="M114 80V7H146V80Z"/>
+    </svg>"##,
+    )?;
+    let parent = window.clone();
+    preview.set_callback(move |_| {
+        let body = Content::image(&chart, "The third reading is the highest.");
+        let _ = Notice::new("Five readings", body, "Close").show(&parent, |_| {});
+    });
     window.end();
     for (index, button) in [&mut light, &mut dark, &mut chain].into_iter().enumerate() {
         let owner = window.clone();
@@ -230,7 +244,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .collect::<String>();
                 sample = Notice::new(
                     "Measurement report",
-                    format!("{report}End of report"),
+                    Content::report(format!("{report}End of report")),
                     "Done",
                 )
                 .style(Style::dark());

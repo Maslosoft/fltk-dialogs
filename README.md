@@ -1,18 +1,23 @@
 # fltk-dialogs
 
-A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). See [usage examples](#usage) for notices, questions and text prompts.
+A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). See the [code examples](#usage) or [browse the gallery](examples/README.md).
+
+![Light notice with three items ready and Close focused](examples/screenshots/notice.png)
+![Dark question with Keep draft, Discard and the focused Cancel button](examples/screenshots/three-actions.png)
 
 Use `Notice::new(title, message, acknowledgment).show(&owner, callback)`
-on the FLTK thread. Messages are selectable and scroll inside a resizable
-window. The application keeps its existing event loop. Input to the other
+on the FLTK thread. Messages are selectable. They wrap and show a
+scrollbar only when the text exceeds the available height.
+The application keeps its existing event loop. Input to the other
 application windows is modal. The callback receives `Outcome::Accepted(())`
 or `Outcome::Dismissed` after retirement. A rejected request returns an
 error without invoking the callback. Keep the optional ticket to dismiss a
 dialog before hiding its owner. See the [gallery](examples/gallery.rs).
 
 Use `Question::new` with typed `Action` IDs for two or three choices. Supply
-one cancel action and a safe initial focus ID. Destructive actions use a
-separate outline. The result carries the chosen ID even when labels repeat.
+one cancel action and a safe initial focus ID. Buttons use bold labels
+below a divider. A destructive action has its own fill color.
+The result carries the chosen ID even when labels repeat.
 Closing the window never confirms an action. Try **Three actions** in the
 gallery to see independent keep, discard and cancel results.
 
@@ -59,65 +64,119 @@ Each example uses a single UI thread. The examples that take `owner`
 expect a visible FLTK window and an event loop that keeps running.
 A returned `Dialog` is an optional cancellation handle.
 
+### Body content
+
+Pass a string or `Content::text` for text on the dialog background. Use
+`Content::report` for an inset reading area. For artwork, pass an FLTK image
+and a visible caption to `Content::image` on the UI thread. The dialog owns
+a copy. The same choices work for notices, questions and text prompt labels.
+
+![Dark measurement report scrolled to its last line](examples/screenshots/report.png)
+![Bar chart with a caption identifying the highest reading](examples/screenshots/image.png)
+
+```rust
+use fltk::{image::SvgImage, window::Window};
+use fltk_dialogs::{Content, Dialog, Error, Notice, Style};
+
+fn readings(owner: &Window, lines: &str) -> Result<Dialog, Error> {
+    Notice::new("Measurement report", Content::report(lines), "Done")
+        .style(Style::dark())
+        .show(owner, |_| {})
+}
+
+fn preview(owner: &Window, chart: &SvgImage) -> Result<Dialog, Error> {
+    let caption = "The third reading is the highest.";
+    Notice::new("Five readings", Content::image(chart, caption), "Close")
+        .show(owner, |_| {})
+}
+```
+
 ### Information and diagnostics
+
+![Warning with a supplied symbol and Show details](examples/screenshots/warning.png)
+![Expanded warning showing a Unicode filename and literal punctuation](examples/screenshots/details.png)
 
 ```no_run
 use fltk::{app, prelude::*, window::Window};
-use fltk_dialogs::{Notice, Severity, Style};
+use fltk_dialogs::{Notice, Severity};
 
 let app = app::App::default();
 let mut owner = Window::new(80, 80, 480, 260, "Examples");
 owner.end();
 owner.show();
-Notice::new("Results", "Two entries need attention.", "Close")
+let icon = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+    <path fill="teal" d="M12 1L23 22H1Z"/>
+    <path stroke="white" stroke-width="2" d="M12 8v7m0 2v2"/>
+</svg>"#;
+let message = "The example is out of date. Refresh it before continuing.";
+Notice::new("Check the source", message, "Back")
     .severity(Severity::Warning)
-    .details("Rows 4 and 7 are missing labels.")
-    .style(Style::dark())
+    .icon_svg(icon)
+    .details("Ścieżka próbna.wav\n@origin & 50%\nRefresh required")
     .show(&owner, |_| println!("Review closed")).unwrap();
 app.run().unwrap();
 ```
 
-Omit `.severity(...)`, `.details(...)` and `.style(...)` for a plain,
+Omit `.severity(...)`, `.icon_svg(...)` and `.details(...)` for a plain,
 light notice. Use `Severity::Error` to identify a failure.
+Start with `Style::light()` or `Style::dark()` when customizing colors.
+`danger_fill` sets the destructive button background. `danger` is used
+for errors and validation text. `on_accent` sets the lettering on both
+primary and destructive buttons.
 
 ### Two or three choices
 
 ```rust
-use fltk_dialogs::{Action, Dialog, Error, Outcome, Question};
+use fltk_dialogs::{Action, Dialog, Error, Outcome, Question, Style};
 
 #[derive(PartialEq, Eq)]
-enum Choice { Save, Discard, Cancel }
+enum Choice { Keep, Discard, Cancel }
 
 fn review(owner: &fltk::window::Window) -> Result<Dialog, Error> {
     use Choice::*;
-    Question::new("Review draft", "Save this draft?", [
-        Action::new(Save, "Save"),
+    let message = "What should happen to this imaginary draft?";
+    Question::new("Example draft", message, [
+        Action::new(Keep, "Keep draft"),
         Action::destructive(Discard, "Discard"),
         Action::cancel(Cancel, "Cancel"),
-    ], Cancel).show(owner, |answer| match answer {
-        Outcome::Accepted(Save) => println!("Save requested"),
+    ], Cancel)
+    .style(Style::dark())
+    .show(owner, |answer| match answer {
+        Outcome::Accepted(Keep) => println!("Keep requested"),
         Outcome::Accepted(Discard) => println!("Discard requested"),
         Outcome::Accepted(Cancel) | Outcome::Dismissed => {}
     })
 }
 ```
 
-Remove the Save action when only Discard and Cancel are available.
+Omit the Keep action when only Discard and Cancel are available. The
+gallery's **Confirmation** shows the two-action version.
+
+![Remove entry question with Cancel focused](examples/screenshots/confirmation.png)
 
 ### Validated or masked text
 
+![Text prompt with its initial value selected](examples/screenshots/input.png)
+![Text prompt retaining the draft and explaining the 12-character limit](examples/screenshots/validation.png)
+
 ```rust
-use fltk_dialogs::{Dialog, Error, Outcome, TextPrompt};
+use fltk_dialogs::{Dialog, Error, Outcome, Style, TextPrompt};
 
 fn ask(owner: &fltk::window::Window, mask: bool) -> Result<Dialog, Error> {
-    let prompt = TextPrompt::new("Sample", "Enter a short code", "Use", "Cancel")
-        .validate(|s| match s.chars().count() {
-            1..=8 => Ok(()),
-            _ => Err("Use 1 to 8 characters.".into()),
-        });
-    let prompt = if mask { prompt.masked() } else { prompt.initial("ABC") };
+    let prompt = if mask {
+        TextPrompt::new("Masked input", "Synthetic input only", "Try", "Cancel")
+            .masked()
+            .style(Style::dark())
+    } else {
+        TextPrompt::new("Label", "Optional label (up to 12 characters)", "Use", "Cancel")
+            .initial("Sample")
+            .validate(|s| match s.chars().count() {
+                0..=12 => Ok(()),
+                _ => Err("Use at most 12 characters.".into()),
+            })
+    };
     prompt.show(owner, |answer| {
-        if let Outcome::Accepted(_) = answer { println!("Code accepted"); }
+        if let Outcome::Accepted(_) = answer { println!("Accepted"); }
     })
 }
 ```
@@ -126,11 +185,13 @@ fn ask(owner: &fltk::window::Window, mask: bool) -> Result<Dialog, Error> {
 
 Only use this form at a quiet startup or shutdown boundary.
 
+![Standalone acknowledgment without an owner](examples/screenshots/standalone.png)
+
 ```no_run
 use fltk_dialogs::{Notice, Outcome};
 
 let _app = fltk::app::App::default();
-let result = Notice::new("Summary", "The check finished.", "Done")
+let result = Notice::new("Standalone", "The sample is ready.", "Acknowledge")
     .show_standalone().unwrap();
 if result == Outcome::Dismissed { println!("Dismissed"); }
 ```
@@ -144,8 +205,37 @@ cargo test --test desktop -- --ignored --nocapture
 ```
 
 The desktop check opens synthetic windows. The default tests run without
-a display. The [baseline example](examples/baseline.rs) keeps the original
-stock controls for comparison.
+a display. See the [illustrated examples](examples/README.md) for all
+controls. These captures show the Windows client area at 100% scale.
+
+<details>
+<summary>More gallery screenshots</summary>
+
+**Follow up** and the empty **Masked input**
+
+![Next step notice opened by the first callback](examples/screenshots/follow-up.png)
+![Empty masked input with focus in the field](examples/screenshots/masked.png)
+
+**Error** before and after expanding, narrowing the window and pressing End
+
+![Error with a fallback symbol and a two-line Close label](examples/screenshots/error.png)
+![Narrow expanded error at the end of a long unbroken string](examples/screenshots/error-narrow.png)
+
+**Limited choices**
+
+![Review with just Choose another and Cancel](examples/screenshots/limited-choices.png)
+
+**Two approvals**
+
+![First approval with Replace, Choose another and Cancel](examples/screenshots/approval.png)
+![Second approval asking whether to remove optional tags](examples/screenshots/second-approval.png)
+
+**Review pair**
+
+![First of two questions asking which samples to include](examples/screenshots/pair-first.png)
+![Second sample with the same action labels](examples/screenshots/pair-second.png)
+
+</details>
 
 ## Run the baseline
 
@@ -159,6 +249,15 @@ cargo run --example baseline
 ```
 
 Click **Information**, **Warning** or **Question**. The question reports your choice in the parent window. It never writes a file. It runs independently of any host application.
+
+<details>
+<summary>Stock FLTK dialogs from the baseline example</summary>
+
+![Stock FLTK information message](examples/screenshots/baseline-information.png)
+![Stock FLTK warning with a Unicode filename](examples/screenshots/baseline-warning.png)
+![Stock FLTK question with Discard focused](examples/screenshots/baseline-question.png)
+
+</details>
 
 ## Build with a host application
 

@@ -1,5 +1,5 @@
 use crate::{
-    Dialog, Error, Outcome, Style, lifetime,
+    Content, Dialog, Error, Outcome, Style, content, lifetime,
     presentation::{self, Control, Spec},
     question::Role,
 };
@@ -8,7 +8,7 @@ use fltk::{
     enums::{CallbackTrigger, FrameType},
     input::{Input, InputType},
     prelude::*,
-    text::{TextBuffer, TextDisplay, WrapMode},
+    text::{TextBuffer, TextDisplay},
     window::Window,
 };
 use std::{cell::Cell, rc::Rc};
@@ -32,7 +32,7 @@ impl TextPrompt {
     /// Provide a descriptive label, including any instructions or units.
     pub fn new(
         title: impl Into<String>,
-        label: impl Into<String>,
+        label: impl Into<Content>,
         submit: impl Into<String>,
         cancel: impl Into<String>,
     ) -> Self {
@@ -150,7 +150,8 @@ impl Field {
         submit: &mut Button,
     ) -> (Input, TextBuffer) {
         let (x, y, w, h) = bounds;
-        let field_h = (h - 42) / 3 + 16;
+        let line = (h - 42) / 3;
+        let field_h = line + 16;
         let mut input = Input::new(x, y + 8, w, field_h, None);
         if self.masked {
             input.set_type(InputType::Secret);
@@ -173,7 +174,7 @@ impl Field {
         error.set_text_font(style.font);
         error.set_text_size(style.size);
         error.set_scrollbar_size(12);
-        error.wrap_mode(WrapMode::AtBounds, 0);
+        content::watch(&mut error, &buffer, line);
         error.hide();
         let mut clear = error.clone();
         input.set_trigger(CallbackTrigger::Changed);
@@ -192,6 +193,7 @@ impl Field {
                 }
                 Err(message) if ticket.is_open() => {
                     hint.set_text(&message);
+                    content::reflow(&mut error, &hint, line);
                     error.show();
                     error.scroll(1, 0);
                     let _ = field.take_focus();

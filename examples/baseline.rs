@@ -1,4 +1,5 @@
 //! Stock FLTK reference. None of these buttons accesses a file or changes data.
+//! See the stock dialog screenshots in `examples/README.md`.
 
 use fltk::{app, button::Button, dialog, frame::Frame, prelude::*, window::Window};
 

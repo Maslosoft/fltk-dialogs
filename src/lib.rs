@@ -28,6 +28,8 @@
 #[doc = include_str!("../README.md")]
 mod readme {}
 
+mod content;
+pub use content::Content;
 mod diagnostics;
 pub use diagnostics::Severity;
 mod field;
@@ -92,18 +94,20 @@ impl std::error::Error for Error {}
 pub struct Style {
     /// Window background.
     pub surface: Color,
-    /// Selectable text background.
+    /// Background of input fields and inset reports.
     pub field: Color,
     /// Main text.
     pub text: Color,
     /// Primary action.
     pub accent: Color,
-    /// Primary label.
+    /// Label on primary and destructive fills.
     pub on_accent: Color,
     /// Keyboard focus ring.
     pub focus: Color,
-    /// Text and outline for irreversible actions.
+    /// Validation text and error symbols.
     pub danger: Color,
+    /// Filled background of destructive actions.
+    pub danger_fill: Color,
     /// Body typeface.
     pub font: Font,
     /// Logical body font size, 10 through 24.
@@ -120,6 +124,7 @@ impl Style {
             on_accent: Color::White,
             focus: Color::from_rgb(9, 67, 181),
             danger: Color::from_rgb(169, 40, 44),
+            danger_fill: Color::from_rgb(169, 40, 44),
             font: Font::Helvetica,
             size: 14,
         }
@@ -130,10 +135,11 @@ impl Style {
             surface: Color::from_rgb(37, 43, 50),
             field: Color::from_rgb(24, 30, 35),
             text: Color::from_rgb(231, 239, 243),
-            accent: Color::from_rgb(119, 208, 200),
-            on_accent: Color::from_rgb(17, 34, 36),
+            accent: Color::from_rgb(15, 112, 110),
+            on_accent: Color::White,
             focus: Color::from_rgb(132, 186, 255),
             danger: Color::from_rgb(255, 157, 150),
+            danger_fill: Color::from_rgb(183, 63, 49),
             font: Font::Helvetica,
             size: 14,
         }
@@ -143,16 +149,16 @@ impl Style {
 /// A titled, selectable information message with one named action.
 pub struct Notice {
     title: String,
-    message: String,
+    message: Content,
     label: String,
     style: Style,
     report: diagnostics::Report,
 }
 impl Notice {
-    /// Supply ordinary Unicode text. The message may contain multiple lines.
+    /// Supply Unicode text, a report or a captioned image. See [`Content`].
     pub fn new(
         title: impl Into<String>,
-        message: impl Into<String>,
+        message: impl Into<Content>,
         acknowledge: impl Into<String>,
     ) -> Self {
         Self {
