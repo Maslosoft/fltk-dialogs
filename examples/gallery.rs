@@ -1,6 +1,11 @@
 //! A synthetic, file-free example using the same presentation as consumers.
 use fltk::{app, button::Button, frame::Frame, prelude::*, window::Window};
-use fltk_dialogs::{Notice, Outcome, Style};
+use fltk_dialogs::{Action, Notice, Outcome, Question, Style};
+#[derive(PartialEq, Eq)]
+enum Removal {
+    Keep,
+    Remove,
+}
 
 fn main() -> Result<(), fltk::prelude::FltkError> {
     let app = app::App::default();
@@ -9,6 +14,27 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
     let mut light = Button::new(12, 68, 142, 36, "Light");
     let mut dark = Button::new(168, 68, 142, 36, "Dark report");
     let mut chain = Button::new(324, 68, 142, 36, "Follow up");
+    let mut remove = Button::new(12, 116, 142, 36, "Confirmation");
+    let owner = window.clone();
+    let result = status.clone();
+    remove.set_callback(move |_| {
+        let mut output = result.clone();
+        let _ = Question::new(
+            "Remove entry",
+            "This is a simulation. Remove the selected item?",
+            [
+                Action::destructive(Removal::Remove, "Remove"),
+                Action::cancel(Removal::Keep, "Cancel"),
+            ],
+            Removal::Keep,
+        )
+        .show(&owner, move |choice| {
+            output.set_label(match choice {
+                Outcome::Accepted(Removal::Remove) => "Confirmed simulation",
+                Outcome::Accepted(Removal::Keep) | Outcome::Dismissed => "Kept the item",
+            })
+        });
+    });
     window.end();
     for (index, button) in [&mut light, &mut dark, &mut chain].into_iter().enumerate() {
         let owner = window.clone();

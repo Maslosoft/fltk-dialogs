@@ -23,6 +23,9 @@
 #![deny(missing_docs)]
 
 mod lifetime;
+mod question;
+mod row;
+pub use question::{Action, Question};
 mod presentation;
 
 use fltk::{
@@ -52,6 +55,8 @@ pub enum Error {
     Busy,
     /// Invalid text or style. In particular, embedded NUL is never truncated.
     InvalidRequest,
+    /// Duplicate actions, ambiguous cancel behavior or unsafe initial focus.
+    InvalidActions,
     /// The work area cannot fit the controls.
     NoSpace,
     /// The window could not be shown.
@@ -63,6 +68,7 @@ impl fmt::Display for Error {
             Self::WrongThread => "Dialogs require the initialized FLTK thread.",
             Self::OwnerUnavailable => "The dialog owner is unavailable.",
             Self::Busy => "Finish the active dialog first.",
+            Self::InvalidActions => "Supply distinct actions, a cancel action and a safe default.",
             Self::InvalidRequest => "Invalid dialog text or appearance.",
             Self::NoSpace => "The work area is too small for this dialog.",
             Self::NotShown => "The dialog could not be shown.",
@@ -86,6 +92,8 @@ pub struct Style {
     pub on_accent: Color,
     /// Keyboard focus ring.
     pub focus: Color,
+    /// Text and outline for irreversible actions.
+    pub danger: Color,
     /// Body typeface.
     pub font: Font,
     /// Logical body font size, 10 through 24.
@@ -101,6 +109,7 @@ impl Style {
             accent: Color::from_rgb(20, 99, 111),
             on_accent: Color::White,
             focus: Color::from_rgb(9, 67, 181),
+            danger: Color::from_rgb(169, 40, 44),
             font: Font::Helvetica,
             size: 14,
         }
@@ -114,6 +123,7 @@ impl Style {
             accent: Color::from_rgb(119, 208, 200),
             on_accent: Color::from_rgb(17, 34, 36),
             focus: Color::from_rgb(132, 186, 255),
+            danger: Color::from_rgb(255, 157, 150),
             font: Font::Helvetica,
             size: 14,
         }
@@ -154,6 +164,26 @@ impl Notice {
         owner: &Window,
         done: impl FnOnce(Outcome<()>) + 'static,
     ) -> Result<Dialog, Error> {
-        presentation::show(owner, self, Box::new(done))
+        let control = presentation::Control {
+            label: self.label,
+            role: question::Role::Regular,
+            initial: true,
+        };
+        let spec = presentation::Spec {
+            title: self.title,
+            message: self.message,
+            style: self.style,
+            controls: vec![control],
+        };
+        presentation::show(
+            owner,
+            spec,
+            Box::new(move |result| {
+                done(match result {
+                    Outcome::Accepted(_) => Outcome::Accepted(()),
+                    Outcome::Dismissed => Outcome::Dismissed,
+                })
+            }),
+        )
     }
 }

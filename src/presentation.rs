@@ -1,11 +1,10 @@
 use crate::{
-    Dialog, Error, Notice, Outcome, Style,
+    Dialog, Error, Style,
     lifetime::{self, Active, Completion},
+    row::Row,
 };
 use fltk::{
-    app,
-    button::Button,
-    draw,
+    app, draw,
     enums::{Event, FrameType, Key},
     frame::Frame,
     prelude::*,
@@ -15,26 +14,31 @@ use fltk::{
 
 const PAD: i32 = 16;
 const HEAD: i32 = 46;
-const FOOT: i32 = 64;
+pub(super) use crate::row::Control;
+pub(super) struct Spec {
+    pub title: String,
+    pub message: String,
+    pub style: Style,
+    pub controls: Vec<Control>,
+}
 
 struct Layout {
     w: i32,
     h: i32,
     min_w: i32,
     min_h: i32,
-    button_w: i32,
 }
 fn measure(
     area: (i32, i32),
     line: i32,
     title: i32,
     body: &[i32],
-    label: i32,
+    row: (i32, i32),
 ) -> Result<Layout, Error> {
     let max_w = area.0 - 48;
     let max_h = area.1 - 88;
-    let min_h = HEAD + FOOT + (2 * line + 12);
-    let button_w = label.saturating_add(32).max(100);
+    let (button_w, foot) = row;
+    let min_h = HEAD + foot + (2 * line + 12);
     let min_w = 300.max(button_w.saturating_add(2 * PAD));
     if min_h > max_h || min_w > max_w {
         return Err(Error::NoSpace);
@@ -50,15 +54,9 @@ fn measure(
     });
     let h = rows
         .saturating_mul(line)
-        .saturating_add(HEAD + FOOT + 20)
+        .saturating_add(HEAD + foot + 20)
         .clamp(min_h, max_h.min(680).max(min_h));
-    Ok(Layout {
-        w,
-        h,
-        min_w,
-        min_h,
-        button_w,
-    })
+    Ok(Layout { w, h, min_w, min_h })
 }
 
 fn valid(title: &str, message: &str, label: &str, size: i32) -> bool {
@@ -68,46 +66,18 @@ fn valid(title: &str, message: &str, label: &str, size: i32) -> bool {
             .all(|s| !s.trim().is_empty() && !s.contains('\0'))
 }
 
-fn action_button(x: i32, y: i32, w: i32, label: String, style: Style) -> Button {
-    let mut button = Button::new(x, y, w, 34, None);
-    button.set_label(&label);
-    button.set_frame(FrameType::FlatBox);
-    button.set_color(style.surface);
-    button.set_visible_focus();
-    button.draw(move |b| {
-        let (x, y, w, h) = (b.x(), b.y(), b.w(), b.h());
-        draw::draw_rect_fill(x, y, w, h, style.surface);
-        draw::draw_rect_fill(
-            x + 3,
-            y + 3,
-            w - 6,
-            h - 6,
-            if b.value() { style.focus } else { style.accent },
-        );
-        if b.has_focus() {
-            draw::draw_rect_with_color(x, y, w, h, style.focus);
-            draw::draw_rect_with_color(x + 1, y + 1, w - 2, h - 2, style.focus);
-        }
-        draw::set_font(style.font, style.size);
-        draw::set_draw_color(style.on_accent);
-        draw::draw_text(
-            &label,
-            x + (w - draw::width(&label).ceil() as i32) / 2,
-            y + (h + draw::height()) / 2 - draw::descent(),
-        );
-    });
-    button
-}
-
-pub(super) fn show(owner: &Window, notice: Notice, done: Completion) -> Result<Dialog, Error> {
+pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialog, Error> {
     let ticket = lifetime::prepare(owner)?;
-    let Notice {
+    let Spec {
         title,
         message,
-        label,
         style,
-    } = notice;
-    if !valid(&title, &message, &label, style.size) {
+        controls,
+    } = spec;
+    if controls
+        .iter()
+        .any(|c| !valid(&title, &message, &c.label, style.size))
+    {
         return Err(Error::InvalidRequest);
     }
     let previous = app::focus()
@@ -118,24 +88,28 @@ pub(super) fn show(owner: &Window, notice: Notice, done: Completion) -> Result<D
     draw::set_font(style.font, style.size + 3);
     let title_w = draw::width(&title).ceil() as i32;
     draw::set_font(style.font, style.size);
-    let layout = measure(
-        (work_w, work_h),
+    let row = Row::measure(
+        controls,
+        (work_w - 48 - 2 * PAD).min(960),
         draw::height(),
-        title_w,
-        &message
-            .split('\n')
-            .map(|s| draw::width(s).ceil() as i32)
-            .collect::<Vec<_>>(),
-        draw::width(&label).ceil() as i32,
+        |s| draw::width(s).ceil() as i32,
     );
+    let layout = row.and_then(|row| {
+        let foot = row.height + 30;
+        measure(
+            (work_w, work_h),
+            draw::height(),
+            title_w,
+            &message
+                .split('\n')
+                .map(|s| draw::width(s).ceil() as i32)
+                .collect::<Vec<_>>(),
+            (row.width, foot),
+        )
+        .map(|layout| (layout, row, foot))
+    });
     draw::set_font(before.0, before.1);
-    let Layout {
-        w,
-        h,
-        min_w,
-        min_h,
-        button_w,
-    } = layout?;
+    let (Layout { w, h, min_w, min_h }, row, foot) = layout?;
     let x = (owner.x() + (owner.w() - w) / 2).clamp(left + 8, left + work_w - w - 8);
     let y = (owner.y() + (owner.h() - h) / 2).clamp(top + 36, top + work_h - h - 12);
     let mut window = Window::new(x, y, w, h, title.as_str());
@@ -153,7 +127,7 @@ pub(super) fn show(owner: &Window, notice: Notice, done: Completion) -> Result<D
         );
         draw::pop_clip();
     });
-    let mut body = TextDisplay::new(PAD, HEAD, w - 2 * PAD, h - HEAD - FOOT, None);
+    let mut body = TextDisplay::new(PAD, HEAD, w - 2 * PAD, h - HEAD - foot, None);
     let mut buffer = TextBuffer::default();
     buffer.set_text(&message);
     body.set_buffer(buffer.clone());
@@ -165,15 +139,18 @@ pub(super) fn show(owner: &Window, notice: Notice, done: Completion) -> Result<D
     body.set_text_size(style.size);
     body.set_scrollbar_size(14);
     body.wrap_mode(WrapMode::AtBounds, 0);
-    let mut button = action_button(w - PAD - button_w, h - FOOT + 14, button_w, label, style);
-    button.set_callback(move |_| lifetime::finish(ticket, Outcome::Accepted(())));
+    let (buttons, mut button) = row.build(ticket, style, w - PAD, h - foot + 14);
     window.end();
     window.resizable(&body);
     window.size_range(min_w, min_h, 0, 0);
     window.set_callback(move |_| ticket.dismiss());
     window.super_handle_first(false);
     let mut message_area = body.clone();
-    let mut action = button.clone();
+    let mut focus_ring = buttons
+        .iter()
+        .map(|b| b.as_base_widget())
+        .collect::<Vec<_>>();
+    focus_ring.push(body.as_base_widget());
     let end = buffer.length();
     window.handle(move |_, event| {
         if event != Event::KeyDown {
@@ -181,13 +158,23 @@ pub(super) fn show(owner: &Window, notice: Notice, done: Completion) -> Result<D
         }
         match app::event_key() {
             Key::Escape => ticket.dismiss(),
-            Key::Enter | Key::KPEnter => lifetime::finish(ticket, Outcome::Accepted(())),
-            Key::Tab => {
-                if action.has_focus() {
-                    let _ = message_area.take_focus();
-                } else {
-                    let _ = action.take_focus();
+            Key::Enter | Key::KPEnter => {
+                if let Some(b) = buttons.iter().find(|b| b.has_focus()) {
+                    b.clone().do_callback();
                 }
+            }
+            Key::Tab => {
+                let count = focus_ring.len();
+                let i = focus_ring
+                    .iter()
+                    .position(|w| w.has_focus())
+                    .unwrap_or_default();
+                let next = if app::is_event_shift() {
+                    (i + count - 1) % count
+                } else {
+                    (i + 1) % count
+                };
+                let _ = focus_ring[next].take_focus();
             }
             Key::End => message_area.scroll(message_area.count_lines(0, end, true) + 1, 0),
             Key::Home => message_area.scroll(1, 0),
@@ -220,14 +207,14 @@ mod tests {
     #[test]
     fn sizing_preserves_actions_on_small_screens() {
         for area in [(640, 360), (1024, 720), (1920, 1080)] {
-            let short = measure(area, 18, 42, &[72], 48).unwrap();
-            let long = measure(area, 18, 82, &[2400; 120], 55).unwrap();
+            let short = measure(area, 18, 42, &[72], (100, 64)).unwrap();
+            let long = measure(area, 18, 82, &[2400; 120], (100, 64)).unwrap();
             assert!(short.h < long.h && short.w <= long.w);
             assert!(long.h <= area.1 - 88 && long.w <= area.0 - 48);
             assert!(long.h >= long.min_h && long.w >= long.min_w);
         }
         assert!(matches!(
-            measure((250, 120), 15, 52, &[30], 40),
+            measure((250, 120), 15, 52, &[30], (100, 64)),
             Err(Error::NoSpace)
         ));
     }

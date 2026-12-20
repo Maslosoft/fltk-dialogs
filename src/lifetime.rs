@@ -57,7 +57,7 @@ impl<T> Slot<T> {
     }
 }
 
-pub(super) type Completion = Box<dyn FnOnce(Outcome<()>)>;
+pub(super) type Completion = Box<dyn FnOnce(Outcome<usize>)>;
 pub(super) struct Active {
     pub window: Window,
     pub owner: Window,
@@ -108,7 +108,7 @@ pub(super) fn register(ticket: Dialog, live: Active) {
     CURRENT.with_borrow_mut(|slot| slot.put(ticket.id, live));
 }
 
-pub(super) fn finish(ticket: Dialog, result: Outcome<()>) {
+pub(super) fn finish(ticket: Dialog, result: Outcome<usize>) {
     let Some(mut live) = CURRENT.with_borrow_mut(|slot| slot.take(ticket.id)) else {
         return;
     };

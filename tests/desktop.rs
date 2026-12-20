@@ -8,6 +8,29 @@ fn pump() {
         app::wait_for(0.01).unwrap();
     }
 }
+fn check_choice(owner: &Window) {
+    use fltk_dialogs::{Action, Question};
+    for reversed in [true, false] {
+        let result = Rc::new(Cell::new(None));
+        let out = result.clone();
+        let mut actions = [Action::cancel(1, "Keep"), Action::destructive(2, "Remove")];
+        if reversed {
+            actions.reverse();
+        }
+        Question::new("Example", "Choose one.", actions, 1)
+            .show(owner, move |answer| out.set(Some(answer)))
+            .unwrap();
+        pump();
+        let window = app::modal().unwrap();
+        let mut focused = app::focus().unwrap();
+        assert_eq!(focused.label(), "Keep");
+        focused.do_callback();
+        window.child(window.children() - 1).unwrap().do_callback();
+        pump();
+        assert!(result.get() == Some(Outcome::Accepted(1)));
+    }
+}
+
 fn sample() -> Notice {
     Notice::new("Results", "Example complete.", "Close")
 }
@@ -92,5 +115,9 @@ fn desktop_lifetime() {
     assert!(!token.is_open());
     assert!(app::modal().is_none());
     assert_eq!(results.get(), 11);
+    owner.show();
+    pump();
+    check_choice(&owner);
+    owner.hide();
     app::delete_widget(owner);
 }
