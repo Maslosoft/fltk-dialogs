@@ -1,1 +1,40 @@
-# fltk-dialogs\n\nRust dialogs for fltk-rs. The initial example uses the standard toolkit for comparison.\n
+# fltk-dialogs
+
+A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). The aim is to make common dialogs easy to read, safe to dismiss and consistent with the window that opened them.
+
+**Current status.** This is the project scaffold. The [baseline example](examples/baseline.rs) opens stock FLTK dialogs so you can compare appearance, keyboard handling and focus with the replacements as they land. The library exposes no custom dialogs yet.
+
+## Run the baseline
+
+Use a graphical desktop with Rust through rustup. The [toolchain file](rust-toolchain.toml) selects Rust 1.100.1, rustfmt and Clippy. The package uses edition 2024 and declares Rust 1.100 as its minimum. The build uses FLTK from source.
+
+- On Windows x64, use a Visual Studio developer shell with MSVC C++ tools, a Windows SDK and CMake 3.28 or newer.
+- On Linux, use a C++ compiler, CMake 3.28 or newer, Make, pkg-config, X11, Xft, fontconfig, FreeType and Pango development libraries. See the [Ubuntu package list](.github/workflows/check.yml).
+
+```sh
+cargo run --example baseline
+```
+
+Click **Information**, **Warning** or **Question**. The question reports your choice in the parent window. It never writes a file. The same example runs without Audio Editor.
+
+## Build with a host application
+
+The package is `fltk-dialogs` and the Rust import is `fltk_dialogs`. A consumer can depend on a local checkout. For a manifest next to the library directory use this entry under `[dependencies]`.
+
+```toml
+fltk-dialogs = { path = "fltk-dialogs" }
+```
+
+The path is relative to the **consumer manifest**. For Audio Editor use the [nested checkout guide](docs/integration.md) instead. Cargo reads the working tree on every build. Git records a specific library revision when the parent project needs a reproducible checkout.
+
+On Linux, run `bash scripts/check-consumer.sh` with Python 3 and GNU tools to exercise a temporary consumer. It checks GUI gating, workspace isolation and two consecutive builds that differ only by a local source edit. It never opens the editor.
+
+## Develop the first dialogs
+
+Start from the [stage index](docs/instructions/README.md). Each stage pairs a library change with a real application flow. The first replaces the editor's Help message so you can inspect a long dialog before moving to destructive choices. The [behavior contract](docs/dialog-contract.md) covers button identity, keyboard behavior, theming, lifetime and failure.
+
+For standalone contributions, follow [AGENTS.md](AGENTS.md). The library builds and runs its checks independently. Application access is only needed for the paired integration work.
+
+## Distribution
+
+The package is unpublished. The owner has yet to select a distribution license. Keep `publish = false` until that decision and a release review. See the [release checklist](docs/integration.md#before-a-release) for the name check and packaging boundary.
