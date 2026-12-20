@@ -3,10 +3,14 @@ name = "fltk-dialogs"
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
-description = "Dialogs for Rust applications using fltk-rs"
+description = "Nonblocking notices, confirmations and validated text prompts for fltk-rs"
+license = "MIT"
+keywords = ["fltk", "gui", "dialogs", "confirmation", "input"]
+categories = ["gui"]
 repository = "https://github.com/Maslosoft/fltk-dialogs"
 readme = "README.md"
 publish = true
+include = ["/src/**", "/examples/*.rs", "/tests/**", "/README.md", "/LICENSE"]
 
 [dependencies]
 fltk = "1.5.24"
