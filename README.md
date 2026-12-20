@@ -1,9 +1,27 @@
 # fltk-dialogs
 
-A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). See the [code examples](#usage) or [browse the gallery](examples/README.md).
+Add notices, confirmations and validated text prompts to an existing
+[fltk-rs](https://github.com/fltk-rs/fltk-rs) event loop. See the
+[code examples](#usage) or [browse the gallery](https://github.com/Maslosoft/fltk-dialogs/blob/master/examples/README.md).
 
-![Light notice with three items ready and Close focused](examples/screenshots/notice.png)
-![Dark question with Keep draft, Discard and the focused Cancel button](examples/screenshots/three-actions.png)
+![Light notice with three items ready and Close focused](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/notice.png)
+![Dark question with Keep draft, Discard and the focused Cancel button](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/three-actions.png)
+
+## Installation
+
+Add the following dependencies to your application's `Cargo.toml`.
+If you already use a compatible version of `fltk`, keep your existing entry.
+
+```toml
+[dependencies]
+fltk = "1.5.24"
+fltk-dialogs = "1.0"
+```
+
+Import the crate as `fltk_dialogs`. Building from source requires Rust 1.100
+or later and the [native FLTK build tools](#build-requirements).
+
+## Choosing a dialog
 
 Use `Notice::new(title, message, acknowledgment).show(&owner, callback)`
 on the FLTK thread. Messages are selectable. They wrap and show a
@@ -12,7 +30,7 @@ The application keeps its existing event loop. Input to the other
 application windows is modal. The callback receives `Outcome::Accepted(())`
 or `Outcome::Dismissed` after retirement. A rejected request returns an
 error without invoking the callback. Keep the optional ticket to dismiss a
-dialog before hiding its owner. See the [gallery](examples/gallery.rs).
+dialog before hiding its owner. See the [gallery](https://github.com/Maslosoft/fltk-dialogs/blob/master/examples/gallery.rs).
 
 Use `Question::new` with typed `Action` IDs for two or three choices. Supply
 one cancel action and a safe initial focus ID. Buttons use bold labels
@@ -71,8 +89,8 @@ Pass a string or `Content::text` for text on the dialog background. Use
 and a visible caption to `Content::image` on the UI thread. The dialog owns
 a copy. The same choices work for notices, questions and text prompt labels.
 
-![Dark measurement report scrolled to its last line](examples/screenshots/report.png)
-![Bar chart with a caption identifying the highest reading](examples/screenshots/image.png)
+![Dark measurement report scrolled to its last line](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/report.png)
+![Bar chart with a caption identifying the highest reading](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/image.png)
 
 ```rust
 use fltk::{image::SvgImage, window::Window};
@@ -93,8 +111,8 @@ fn preview(owner: &Window, chart: &SvgImage) -> Result<Dialog, Error> {
 
 ### Information and diagnostics
 
-![Warning with a supplied symbol and Show details](examples/screenshots/warning.png)
-![Expanded warning showing a Unicode filename and literal punctuation](examples/screenshots/details.png)
+![Warning with a supplied symbol and Show details](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/warning.png)
+![Expanded warning showing a Unicode filename and literal punctuation](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/details.png)
 
 ```no_run
 use fltk::{app, prelude::*, window::Window};
@@ -152,12 +170,12 @@ fn review(owner: &fltk::window::Window) -> Result<Dialog, Error> {
 Omit the Keep action when only Discard and Cancel are available. The
 gallery's **Confirmation** shows the two-action version.
 
-![Remove entry question with Cancel focused](examples/screenshots/confirmation.png)
+![Remove entry question with Cancel focused](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/confirmation.png)
 
 ### Validated or masked text
 
-![Text prompt with its initial value selected](examples/screenshots/input.png)
-![Text prompt retaining the draft and explaining the 12-character limit](examples/screenshots/validation.png)
+![Text prompt with its initial value selected](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/input.png)
+![Text prompt retaining the draft and explaining the 12-character limit](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/validation.png)
 
 ```rust
 use fltk_dialogs::{Dialog, Error, Outcome, Style, TextPrompt};
@@ -185,7 +203,7 @@ fn ask(owner: &fltk::window::Window, mask: bool) -> Result<Dialog, Error> {
 
 Only use this form at a quiet startup or shutdown boundary.
 
-![Standalone acknowledgment without an owner](examples/screenshots/standalone.png)
+![Standalone acknowledgment without an owner](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/standalone.png)
 
 ```no_run
 use fltk_dialogs::{Notice, Outcome};
@@ -198,6 +216,8 @@ if result == Outcome::Dismissed { println!("Dismissed"); }
 
 ## Run the examples
 
+Run these commands from the root of the [repository](https://github.com/Maslosoft/fltk-dialogs).
+
 ```sh
 cargo run --example gallery
 cargo run --example gallery -- --standalone
@@ -205,7 +225,7 @@ cargo test --test desktop -- --ignored --nocapture
 ```
 
 The desktop check opens synthetic windows. The default tests run without
-a display. See the [illustrated examples](examples/README.md) for all
+a display. See the [illustrated examples](https://github.com/Maslosoft/fltk-dialogs/blob/master/examples/README.md) for all
 controls. These captures show the Windows client area at 100% scale.
 
 <details>
@@ -213,36 +233,38 @@ controls. These captures show the Windows client area at 100% scale.
 
 **Follow up** and the empty **Masked input**
 
-![Next step notice opened by the first callback](examples/screenshots/follow-up.png)
-![Empty masked input with focus in the field](examples/screenshots/masked.png)
+![Next step notice opened by the first callback](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/follow-up.png)
+![Empty masked input with focus in the field](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/masked.png)
 
 **Error** before and after expanding, narrowing the window and pressing End
 
-![Error with a fallback symbol and a two-line Close label](examples/screenshots/error.png)
-![Narrow expanded error at the end of a long unbroken string](examples/screenshots/error-narrow.png)
+![Error with a fallback symbol and a two-line Close label](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/error.png)
+![Narrow expanded error at the end of a long unbroken string](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/error-narrow.png)
 
 **Limited choices**
 
-![Review with just Choose another and Cancel](examples/screenshots/limited-choices.png)
+![Review with just Choose another and Cancel](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/limited-choices.png)
 
 **Two approvals**
 
-![First approval with Replace, Choose another and Cancel](examples/screenshots/approval.png)
-![Second approval asking whether to remove optional tags](examples/screenshots/second-approval.png)
+![First approval with Replace, Choose another and Cancel](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/approval.png)
+![Second approval asking whether to remove optional tags](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/second-approval.png)
 
 **Review pair**
 
-![First of two questions asking which samples to include](examples/screenshots/pair-first.png)
-![Second sample with the same action labels](examples/screenshots/pair-second.png)
+![First of two questions asking which samples to include](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/pair-first.png)
+![Second sample with the same action labels](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/pair-second.png)
 
 </details>
 
-## Run the baseline
+## Build requirements
 
-Use a graphical desktop with Rust through rustup. The [toolchain file](rust-toolchain.toml) selects Rust 1.100.1, rustfmt and Clippy. The package uses edition 2024 and declares Rust 1.100 as its minimum. The build uses FLTK from source.
+Running the examples requires a graphical desktop. The repository’s [toolchain file](https://github.com/Maslosoft/fltk-dialogs/blob/master/rust-toolchain.toml) selects Rust 1.100.1, rustfmt and Clippy. The package uses edition 2024 and declares Rust 1.100 as its minimum. The build uses FLTK from source.
 
 - On Windows x64, use a Visual Studio developer shell with MSVC C++ tools, a Windows SDK and CMake 3.28 or newer.
-- On Linux, use a C++ compiler, CMake 3.28 or newer, Make, pkg-config, X11, Xft, fontconfig, FreeType and Pango development libraries. See the [Ubuntu package list](.github/workflows/check.yml).
+- On Linux, use a C++ compiler, CMake 3.28 or newer, Make, pkg-config, X11, Xft, fontconfig, FreeType and Pango development libraries. See the [Ubuntu package list](https://github.com/Maslosoft/fltk-dialogs/blob/master/.github/workflows/check.yml).
+
+## Run the baseline
 
 ```sh
 cargo run --example baseline
@@ -253,13 +275,13 @@ Click **Information**, **Warning** or **Question**. The question reports your ch
 <details>
 <summary>Stock FLTK dialogs from the baseline example</summary>
 
-![Stock FLTK information message](examples/screenshots/baseline-information.png)
-![Stock FLTK warning with a Unicode filename](examples/screenshots/baseline-warning.png)
-![Stock FLTK question with Discard focused](examples/screenshots/baseline-question.png)
+![Stock FLTK information message](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/baseline-information.png)
+![Stock FLTK warning with a Unicode filename](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/baseline-warning.png)
+![Stock FLTK question with Discard focused](https://raw.githubusercontent.com/Maslosoft/fltk-dialogs/master/examples/screenshots/baseline-question.png)
 
 </details>
 
-## Build with a host application
+## Use a local checkout
 
 The package is `fltk-dialogs` and the Rust import is `fltk_dialogs`. A consumer can depend on a local checkout. For a manifest next to the library directory use this entry under `[dependencies]`.
 
@@ -267,16 +289,16 @@ The package is `fltk-dialogs` and the Rust import is `fltk_dialogs`. A consumer 
 fltk-dialogs = { path = "fltk-dialogs" }
 ```
 
-The path is relative to the **consumer manifest**. For Audio Editor use the [nested checkout guide](docs/integration.md) instead. Cargo reads the working tree on every build. Git records a specific library revision when the parent project needs a reproducible checkout.
+The path is relative to the **consumer manifest**. For a Git submodule, see the [nested checkout guide](https://github.com/Maslosoft/fltk-dialogs/blob/master/docs/integration.md). Cargo reads the working tree on every build. Git records a specific library revision when the parent project needs a reproducible checkout.
 
-On Linux, run `bash scripts/check-consumer.sh` with Python 3 and GNU tools to exercise a temporary consumer. It checks GUI gating, workspace isolation and two consecutive builds that differ only by a local source edit. It never opens the editor.
+On Linux, run `bash scripts/check-consumer.sh` from the repository root with Python 3 and GNU tools to exercise a temporary consumer. It checks GUI gating, workspace isolation and two consecutive builds that differ only by a local source edit. It never opens the editor.
 
 ## Contribute
 
-Start from the [stage index](docs/instructions/README.md). Each stage pairs a library change with a real application flow. The first replaces the editor's Help message so you can inspect a long dialog before moving to destructive choices. The [behavior contract](docs/dialog-contract.md) covers button identity, keyboard behavior, theming, lifetime and failure.
+Read the [behavior contract](https://github.com/Maslosoft/fltk-dialogs/blob/master/docs/dialog-contract.md)
+and [contributor instructions](https://github.com/Maslosoft/fltk-dialogs/blob/master/AGENTS.md).
+The library builds and runs its checks independently.
 
-For standalone contributions, follow [AGENTS.md](AGENTS.md). The library builds and runs its checks independently. Application access is only needed for the paired integration work.
+## License
 
-## Distribution
-
-The package is unpublished. The owner has yet to select a distribution license. Keep `publish = false` until that decision and a release review. See the [release checklist](docs/integration.md#before-a-release) for the name check and packaging boundary.
+Published by Maslosoft LLC under the [MIT License](https://github.com/Maslosoft/fltk-dialogs/blob/master/LICENSE).

@@ -83,7 +83,17 @@ Verify the library is absent from the workspace members and the no-GUI build gra
 
 The [crates.io index directory](https://github.com/rust-lang/crates.io-index/tree/82b690793f29995ad9848878471e2934a1eb125e/fl/tk) contained neither `fltk-dialogs` nor `fltk_dialogs` on 2026-12-20. The [registry name rules](https://doc.rust-lang.org/cargo/reference/registry-index.html#name-restrictions) treat those spellings as conflicting. Check again before publication. This lookup reserves nothing. If a collision appears, consider `maslosoft-fltk-dialogs` after checking it and update both manifests and documentation together.
 
-Review license, authorship, examples, attribution and packaged files before any distribution. The crate and the host have separate release decisions. Keep editor material out of public history. After a public crate release the host can choose a versioned registry dependency in a separate change.
+From a clean checkout, review the package contents and verify the build without uploading anything.
+
+```sh
+cargo generate-lockfile
+cargo package --list --locked
+cargo publish --dry-run --locked
+```
+
+Check that the archive contains the MIT license, README, library sources, examples and tests alongside Cargo's metadata. Keep development instructions, reports and screenshots in the repository. Confirm the publishing account on crates.io before the first release. The company name in the license does not grant registry access.
+
+The crate and the host have separate release decisions. Keep editor material out of public history. After a public crate release the host can choose a versioned registry dependency in a separate change.
 
 ## References
 
