@@ -2,7 +2,24 @@
 
 A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). The aim is to make common dialogs easy to read, safe to dismiss and consistent with the window that opened them.
 
-**Current status.** This is the project scaffold. The [baseline example](examples/baseline.rs) opens stock FLTK dialogs so you can compare appearance, keyboard handling and focus with the replacements as they land. The library exposes no custom dialogs yet. Only the example needs FLTK at this point, so it is a development dependency until the first custom window lands.
+Use `Notice::new(title, message, acknowledgment).show(&owner, callback)`
+on the FLTK thread. Messages are selectable and scroll inside a resizable
+window. The application keeps its existing event loop. Input to the other
+application windows is modal. The callback receives `Outcome::Accepted(())`
+or `Outcome::Dismissed` after retirement. A rejected request returns an
+error without invoking the callback. Keep the optional ticket to dismiss a
+dialog before hiding its owner. See the [gallery](examples/gallery.rs).
+
+## Run the examples
+
+```sh
+cargo run --example gallery
+cargo test --test desktop -- --ignored --nocapture
+```
+
+The desktop check opens synthetic windows. The default tests run without
+a display. The [baseline example](examples/baseline.rs) keeps the original
+stock controls for comparison.
 
 ## Run the baseline
 
@@ -29,7 +46,7 @@ The path is relative to the **consumer manifest**. For Audio Editor use the [nes
 
 On Linux, run `bash scripts/check-consumer.sh` with Python 3 and GNU tools to exercise a temporary consumer. It checks GUI gating, workspace isolation and two consecutive builds that differ only by a local source edit. It never opens the editor.
 
-## Develop the first dialogs
+## Contribute
 
 Start from the [stage index](docs/instructions/README.md). Each stage pairs a library change with a real application flow. The first replaces the editor's Help message so you can inspect a long dialog before moving to destructive choices. The [behavior contract](docs/dialog-contract.md) covers button identity, keyboard behavior, theming, lifetime and failure.
 

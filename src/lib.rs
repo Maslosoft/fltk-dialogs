@@ -1,6 +1,159 @@
-//! Dialogs for Rust applications that already use FLTK.
+//! Nonblocking, application-modal dialogs for an existing FLTK event loop.
 //!
-//! The initial scaffold has no public dialog API. The baseline example uses
-//! the stock toolkit so the first replacement has a point of comparison.
+//! Call on the FLTK thread with a visible owner. Keep pumping events. Closing
+//! the dialog, Escape or losing the owner delivers [`Outcome::Dismissed`].
+//! Presentation errors are returned directly and never run the callback.
+//!
+//! ```no_run
+//! use fltk::{app, prelude::*, window::Window};
+//! use fltk_dialogs::{Notice, Outcome};
+//!
+//! let app = app::App::default();
+//! let mut owner = Window::new(80, 80, 400, 200, "Example");
+//! owner.end();
+//! owner.show();
+//! Notice::new("Export", "Finished processing three items.", "Close")
+//!     .show(&owner, |result| {
+//!         if result == Outcome::Accepted(()) { println!("Acknowledged"); }
+//!     }).unwrap();
+//! app.run().unwrap();
+//! ```
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+mod lifetime;
+mod presentation;
+
+use fltk::{
+    enums::{Color, Font},
+    window::Window,
+};
+pub use lifetime::Dialog;
+use std::fmt;
+
+/// Dismissal is always distinct from an explicitly accepted result.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Outcome<T> {
+    /// The user activated an enabled action.
+    Accepted(T),
+    /// Escape, window close, programmatic dismissal or owner loss.
+    Dismissed,
+}
+
+/// Failure to present a dialog. No later result will be delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// Initialize FLTK and use the thread running the UI.
+    WrongThread,
+    /// The owner was hidden or destroyed.
+    OwnerUnavailable,
+    /// Another modal interaction already has the application.
+    Busy,
+    /// Invalid text or style. In particular, embedded NUL is never truncated.
+    InvalidRequest,
+    /// The work area cannot fit the controls.
+    NoSpace,
+    /// The window could not be shown.
+    NotShown,
+}
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::WrongThread => "Dialogs require the initialized FLTK thread.",
+            Self::OwnerUnavailable => "The dialog owner is unavailable.",
+            Self::Busy => "Finish the active dialog first.",
+            Self::InvalidRequest => "Invalid dialog text or appearance.",
+            Self::NoSpace => "The work area is too small for this dialog.",
+            Self::NotShown => "The dialog could not be shown.",
+        })
+    }
+}
+impl std::error::Error for Error {}
+
+/// Per-window colors and font. No global palette or scheme changes.
+#[derive(Clone, Copy)]
+pub struct Style {
+    /// Window background.
+    pub surface: Color,
+    /// Selectable text background.
+    pub field: Color,
+    /// Main text.
+    pub text: Color,
+    /// Primary action.
+    pub accent: Color,
+    /// Primary label.
+    pub on_accent: Color,
+    /// Keyboard focus ring.
+    pub focus: Color,
+    /// Body typeface.
+    pub font: Font,
+    /// Logical body font size, 10 through 24.
+    pub size: i32,
+}
+impl Style {
+    /// Light neutral palette.
+    pub fn light() -> Self {
+        Self {
+            surface: Color::from_rgb(241, 245, 248),
+            field: Color::White,
+            text: Color::from_rgb(26, 39, 50),
+            accent: Color::from_rgb(20, 99, 111),
+            on_accent: Color::White,
+            focus: Color::from_rgb(9, 67, 181),
+            font: Font::Helvetica,
+            size: 14,
+        }
+    }
+    /// Dark neutral palette.
+    pub fn dark() -> Self {
+        Self {
+            surface: Color::from_rgb(37, 43, 50),
+            field: Color::from_rgb(24, 30, 35),
+            text: Color::from_rgb(231, 239, 243),
+            accent: Color::from_rgb(119, 208, 200),
+            on_accent: Color::from_rgb(17, 34, 36),
+            focus: Color::from_rgb(132, 186, 255),
+            font: Font::Helvetica,
+            size: 14,
+        }
+    }
+}
+
+/// A titled, selectable information message with one named action.
+pub struct Notice {
+    title: String,
+    message: String,
+    label: String,
+    style: Style,
+}
+impl Notice {
+    /// Supply ordinary Unicode text. The message may contain multiple lines.
+    pub fn new(
+        title: impl Into<String>,
+        message: impl Into<String>,
+        acknowledge: impl Into<String>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            message: message.into(),
+            label: acknowledge.into(),
+            style: Style::light(),
+        }
+    }
+    /// Override this dialog's appearance.
+    pub fn style(mut self, style: Style) -> Self {
+        self.style = style;
+        self
+    }
+    /// Show immediately and return. The callback runs at most once, after
+    /// retiring the dialog and restoring any still-valid focus target. It can
+    /// open another dialog. FLTK modality blocks input to other app windows.
+    pub fn show(
+        self,
+        owner: &Window,
+        done: impl FnOnce(Outcome<()>) + 'static,
+    ) -> Result<Dialog, Error> {
+        presentation::show(owner, self, Box::new(done))
+    }
+}

@@ -8,7 +8,7 @@ repository = "https://github.com/Maslosoft/fltk-dialogs"
 readme = "README.md"
 publish = false
 
-[dev-dependencies]
+[dependencies]
 fltk = "1.5.24"
 
 [workspace]

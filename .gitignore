@@ -1,4 +1,5 @@
 /target/
+/.idea/
 **/*.rs.bk
 # The standalone library resolves locally. Applications keep their own lockfile.
 /Cargo.lock
