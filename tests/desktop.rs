@@ -8,6 +8,41 @@ fn pump() {
         app::wait_for(0.01).unwrap();
     }
 }
+fn check_details(owner: &Window) {
+    use fltk_dialogs::Severity;
+    let result = Rc::new(Cell::new(0));
+    let out = result.clone();
+    let ticket = Notice::new("Example", "Review this report.", "Return @ & 100%")
+        .severity(Severity::Error)
+        .icon_svg("invalid")
+        .details(format!("Ścieżka próbna.wav\n{}", "segment".repeat(400)))
+        .show(owner, move |_| out.set(out.get() + 1))
+        .unwrap();
+    pump();
+    let window = app::modal().unwrap();
+    let compact = window.h();
+    let mut disclosure = window.child(3).unwrap();
+    assert!(!window.child(2).unwrap().visible());
+    assert!(window.child(4).unwrap().has_focus());
+    disclosure.do_callback();
+    pump();
+    assert!(window.child(2).unwrap().visible() && disclosure.has_focus());
+    assert!(window.h() >= compact);
+    for child in 2..window.children() {
+        let b = window.child(child).unwrap();
+        assert!(
+            b.x() >= 0 && b.y() >= 0 && b.x() + b.w() <= window.w() && b.y() + b.h() <= window.h()
+        );
+    }
+    disclosure.do_callback();
+    pump();
+    assert!(!window.child(2).unwrap().visible() && window.h() == compact);
+    assert_eq!(result.get(), 0);
+    ticket.dismiss();
+    pump();
+    assert_eq!(result.get(), 1);
+}
+
 fn check_field(owner: &Window) {
     use fltk::input::InputType;
     use fltk_dialogs::TextPrompt;
@@ -192,6 +227,7 @@ fn desktop_lifetime() {
     assert_eq!(results.get(), 11);
     owner.show();
     pump();
+    check_details(&owner);
     check_field(&owner);
     check_choice(&owner);
     check_three_actions(&owner);

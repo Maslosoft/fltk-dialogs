@@ -106,6 +106,7 @@ impl TextPrompt {
             owner,
             self.spec,
             Some(self.field),
+            Default::default(),
             Box::new(move |result| done(resolve(result, &value))),
         )
     }
@@ -155,6 +156,7 @@ impl Field {
             input.set_type(InputType::Secret);
         }
         input.set_frame(FrameType::BorderBox);
+        presentation::focus_border(&mut input, style);
         input.set_text_font(style.font);
         input.set_text_size(style.size);
         input.set_color(style.field);

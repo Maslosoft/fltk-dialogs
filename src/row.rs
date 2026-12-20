@@ -93,7 +93,7 @@ impl Row {
         (buttons, initial.expect("validated safe action"))
     }
 }
-fn draw_action(b: &Button, lines: &[String], role: Role, style: Style) {
+pub(super) fn draw_action(b: &Button, lines: &[String], role: Role, style: Style) {
     let (x, y, w, h) = (b.x(), b.y(), b.w(), b.h());
     let (background, ink) = match role {
         Role::Destructive => (style.field, style.danger),

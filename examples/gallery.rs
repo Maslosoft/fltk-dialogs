@@ -1,6 +1,6 @@
 //! A synthetic, file-free example using the same presentation as consumers.
 use fltk::{app, button::Button, frame::Frame, prelude::*, window::Window};
-use fltk_dialogs::{Action, Notice, Outcome, Question, Style, TextPrompt};
+use fltk_dialogs::{Action, Notice, Outcome, Question, Severity, Style, TextPrompt};
 #[derive(PartialEq, Eq)]
 enum Removal {
     Keep,
@@ -100,6 +100,28 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
                     Outcome::Accepted(_) => "Accepted text",
                 });
             });
+        });
+    }
+    let mut warning = Button::new(168, 164, 142, 36, "Warning");
+    let mut failure = Button::new(324, 164, 142, 36, "Error");
+    for (dark, button) in [(false, &mut warning), (true, &mut failure)] {
+        let owner = window.clone();
+        let result = status.clone();
+        button.set_callback(move |_| {
+            let mut output=result.clone();
+            let report=if dark {
+                Notice::new("Import interrupted","The sample is incomplete.\nChoose another sample.","Close @100%\n& return")
+                .severity(Severity::Error)
+                .icon_svg("invalid icon")
+                .details(format!("Ścieżka próbna.wav\n@origin & 50%\n{}\nEnd of details", "sample_segment_".repeat(220)))
+                .style(Style::dark())
+            } else {
+                Notice::new("Check the source","The example is out of date. Refresh it before continuing.","Back")
+                .severity(Severity::Warning)
+                .icon_svg(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="teal" d="M12 1L23 22H1Z"/><path stroke="white" stroke-width="2" d="M12 8v7m0 2v2"/></svg>"#)
+                .details("Ścieżka próbna.wav\n@origin & 50%\nRefresh required")
+            };
+            let _=report.show(&owner,move |_| output.set_label("Report closed"));
         });
     }
     window.end();

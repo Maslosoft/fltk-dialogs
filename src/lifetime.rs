@@ -1,4 +1,7 @@
-use crate::{Error, Outcome};
+use crate::{
+    Error, Outcome,
+    presentation::{Layout, WorkArea},
+};
 use fltk::{app, prelude::*, text::TextBuffer, widget::Widget, window::Window};
 use std::{cell::RefCell, marker::PhantomData, rc::Rc};
 
@@ -63,6 +66,8 @@ pub(super) struct Active {
     pub owner: Window,
     pub previous: Option<Widget>,
     pub buffers: Vec<TextBuffer>,
+    pub work: WorkArea,
+    pub layout: Layout,
     pub done: Completion,
 }
 thread_local! {
@@ -85,6 +90,21 @@ fn check_owner() {
     });
     if let Some(ticket) = lost {
         ticket.dismiss();
+        return;
+    }
+    // FLTK provides logical coordinates. A monitor/scale change can shrink
+    // the available rectangle while the dialog is still open.
+    let moved = CURRENT.with_borrow_mut(|slot| {
+        let live = slot.value.as_mut()?;
+        let work = app::screen_work_area(live.window.screen_num());
+        if work == live.work {
+            return None;
+        }
+        live.work = work;
+        Some((live.layout, live.window.clone(), work))
+    });
+    if let Some((layout, window, work)) = moved {
+        layout.refit(window, work);
     }
 }
 pub(super) fn prepare(owner: &Window) -> Result<Dialog, Error> {

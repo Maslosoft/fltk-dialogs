@@ -1,5 +1,6 @@
 use crate::{
     Dialog, Error, Style,
+    diagnostics::{Disclosure, Report},
     field::Field,
     lifetime::{self, Active, Completion},
     row::Row,
@@ -23,11 +24,35 @@ pub(super) struct Spec {
     pub controls: Vec<Control>,
 }
 
-struct Layout {
+#[derive(Clone, Copy)]
+pub(super) struct Layout {
     w: i32,
     h: i32,
     min_w: i32,
     min_h: i32,
+}
+pub(super) type WorkArea = (i32, i32, i32, i32);
+pub(super) fn place(
+    (left, top, width, height): WorkArea,
+    (x, y): (i32, i32),
+    layout: Layout,
+) -> (i32, i32, i32, i32) {
+    let w = layout.w.clamp(layout.min_w, (width - 48).max(layout.min_w));
+    let h = layout
+        .h
+        .clamp(layout.min_h, (height - 88).max(layout.min_h));
+    let x = x.clamp(left + 8, (left + width - w - 8).max(left + 8));
+    let y = y.clamp(top + 36, (top + height - h - 12).max(top + 36));
+    (x, y, w, h)
+}
+
+impl Layout {
+    pub fn refit(mut self, mut window: Window, work: WorkArea) {
+        self.w = window.w();
+        self.h = window.h();
+        let (x, y, w, h) = place(work, (window.x(), window.y()), self);
+        window.resize(x, y, w, h);
+    }
 }
 fn measure(
     area: (i32, i32),
@@ -39,7 +64,7 @@ fn measure(
     let max_w = area.0 - 48;
     let max_h = area.1 - 88;
     let (button_w, foot) = row;
-    let min_h = HEAD + foot + (2 * line + 12);
+    let min_h = HEAD + foot + (2 * line + 18);
     let min_w = 300.max(button_w.saturating_add(2 * PAD));
     if min_h > max_h || min_w > max_w {
         return Err(Error::NoSpace);
@@ -67,14 +92,32 @@ fn valid(title: &str, message: &str, label: &str, size: i32) -> bool {
             .all(|s| !s.trim().is_empty() && !s.contains('\0'))
 }
 
+// Text displays and fields keep native selection, caret and editing. Paint
+// a local focus border after the native draw, including on read-only text.
+pub(super) fn focus_border(widget: &mut impl WidgetBase, style: Style) {
+    widget.super_handle_first(false);
+    widget.handle(|w, event| {
+        if matches!(event, Event::Focus | Event::Unfocus) {
+            w.redraw();
+        }
+        false
+    });
+    widget.draw(move |w| {
+        if w.has_focus() {
+            draw::draw_rect_with_color(w.x(), w.y(), w.w(), w.h(), style.focus);
+        }
+    });
+}
+
 pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialog, Error> {
-    present(owner, spec, None, done)
+    present(owner, spec, None, Report::default(), done)
 }
 
 pub(super) fn present(
     owner: &Window,
     spec: Spec,
     field: Option<Field>,
+    report: Report,
     done: Completion,
 ) -> Result<Dialog, Error> {
     let ticket = lifetime::prepare(owner)?;
@@ -82,8 +125,9 @@ pub(super) fn present(
         title,
         message,
         style,
-        controls,
+        mut controls,
     } = spec;
+    report.prepare(&mut controls)?;
     if controls
         .iter()
         .any(|c| !valid(&title, &message, &c.label, style.size))
@@ -93,10 +137,13 @@ pub(super) fn present(
     let previous = app::focus()
         .filter(|w| w.inside(owner))
         .map(|w| w.as_base_widget());
-    let (left, top, work_w, work_h) = app::screen_work_area(owner.screen_num());
+    let work = app::screen_work_area(owner.screen_num());
+    let (_, _, work_w, work_h) = work;
     let before = (draw::font(), draw::size());
     draw::set_font(style.font, style.size + 3);
-    let title_w = draw::width(&title).ceil() as i32;
+    let caption = report.title(&title);
+    let title_w = (draw::width(&caption).ceil() as i32)
+        .saturating_add(if report.severity.is_some() { 32 } else { 0 });
     draw::set_font(style.font, style.size);
     let row = Row::measure(
         controls,
@@ -111,42 +158,49 @@ pub(super) fn present(
     };
     let layout = row.and_then(|row| {
         let foot = row.height + 30 + field_h;
-        measure(
-            (work_w, work_h),
-            draw::height(),
-            title_w,
-            &message
-                .split('\n')
-                .map(|s| draw::width(s).ceil() as i32)
-                .collect::<Vec<_>>(),
-            (row.width, foot),
-        )
-        .map(|layout| (layout, row, foot))
+        let measure_text = |text: &str| {
+            measure(
+                (work_w, work_h),
+                draw::height(),
+                title_w,
+                &text
+                    .split('\n')
+                    .map(|s| draw::width(s).ceil() as i32)
+                    .collect::<Vec<_>>(),
+                (row.width, foot),
+            )
+        };
+        let mut compact = measure_text(&message)?;
+        let expanded = if let Some(extra) = &report.details {
+            let extended = measure_text(&format!("{message}\n\n{extra}"))?;
+            compact.w = extended.w;
+            extended
+        } else {
+            compact
+        };
+        Ok((compact, expanded, row, foot))
     });
     draw::set_font(before.0, before.1);
-    let (Layout { w, h, min_w, min_h }, row, foot) = layout?;
-    let x = (owner.x() + (owner.w() - w) / 2).clamp(left + 8, left + work_w - w - 8);
-    let y = (owner.y() + (owner.h() - h) / 2).clamp(top + 36, top + work_h - h - 12);
+    let (layout, expanded, row, foot) = layout?;
+    let (x, y, w, h) = place(
+        work,
+        (
+            owner.x() + (owner.w() - layout.w) / 2,
+            owner.y() + (owner.h() - layout.h) / 2,
+        ),
+        layout,
+    );
     let mut window = Window::new(x, y, w, h, title.as_str());
     window.set_color(style.surface);
     window.make_modal(true);
     let mut heading = Frame::new(PAD, 0, w - 2 * PAD, HEAD, None);
-    heading.draw(move |f| {
-        draw::push_clip(f.x(), f.y(), f.w(), f.h());
-        draw::set_font(style.font, style.size + 3);
-        draw::set_draw_color(style.text);
-        draw::draw_text(
-            &title,
-            f.x(),
-            f.y() + (f.h() + draw::height()) / 2 - draw::descent(),
-        );
-        draw::pop_clip();
-    });
+    report.heading(&mut heading, caption, style);
     let mut body = TextDisplay::new(PAD, HEAD, w - 2 * PAD, h - HEAD - foot, None);
     let mut buffer = TextBuffer::default();
     buffer.set_text(&message);
     body.set_buffer(buffer.clone());
     body.set_frame(FrameType::FlatBox);
+    focus_border(&mut body, style);
     body.set_color(style.field);
     body.set_selection_color(style.accent);
     body.set_text_color(style.text);
@@ -154,7 +208,18 @@ pub(super) fn present(
     body.set_text_size(style.size);
     body.set_scrollbar_size(14);
     body.wrap_mode(WrapMode::AtBounds, 0);
-    let (buttons, mut button) = row.build(ticket, style, w - PAD, h - foot + field_h + 14);
+    let (mut buttons, mut button) = row.build(ticket, style, w - PAD, h - foot + field_h + 14);
+    if let Some(details) = report.details {
+        Disclosure {
+            ticket,
+            style,
+            collapsed: layout,
+            expanded,
+            summary: message,
+            details,
+        }
+        .attach(&mut buttons, body.clone(), buffer.clone());
+    }
     let mut buffers = vec![buffer.clone()];
     let mut input = field.map(|field| {
         let (input, hint) = field.build(
@@ -168,7 +233,7 @@ pub(super) fn present(
     });
     window.end();
     window.resizable(&body);
-    window.size_range(min_w, min_h, 0, 0);
+    window.size_range(layout.min_w, layout.min_h, 0, 0);
     window.set_callback(move |_| ticket.dismiss());
     window.super_handle_first(false);
     let mut message_area = body.clone();
@@ -182,7 +247,6 @@ pub(super) fn present(
         focus_ring.push(field.as_base_widget());
     }
     let mut submit = button.clone();
-    let end = buffer.length();
     window.handle(move |_, event| {
         if event != Event::KeyDown {
             return false;
@@ -202,15 +266,22 @@ pub(super) fn present(
                     .iter()
                     .position(|w| w.has_focus())
                     .unwrap_or_default();
-                let next = if app::is_event_shift() {
-                    (i + count - 1) % count
-                } else {
-                    (i + 1) % count
-                };
-                let _ = focus_ring[next].take_focus();
+                for step in 1..=count {
+                    let next = if app::is_event_shift() {
+                        (i + count - step) % count
+                    } else {
+                        (i + step) % count
+                    };
+                    let target = &mut focus_ring[next];
+                    if target.visible_r() && target.active_r() && target.take_focus().is_ok() {
+                        break;
+                    }
+                }
             }
             _ if edit.as_ref().is_some_and(|field| field.has_focus()) => return false,
-            Key::End => message_area.scroll(message_area.count_lines(0, end, true) + 1, 0),
+            Key::End => {
+                message_area.scroll(message_area.count_lines(0, buffer.length(), true) + 1, 0)
+            }
             Key::Home => message_area.scroll(1, 0),
             _ => return false,
         }
@@ -228,6 +299,8 @@ pub(super) fn present(
             owner: owner.clone(),
             previous,
             buffers,
+            layout,
+            work,
             done,
         },
     );
@@ -244,6 +317,25 @@ pub(super) fn present(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn placement_tracks_smaller_or_offset_work_areas() {
+        let layout = measure((1920, 1080), 17, 320, &[4500; 90], (340, 70)).unwrap();
+        for area in [
+            (0, 0, 1920, 1040),
+            (-1280, 45, 1280, 680),
+            (120, 60, 960, 520),
+            (0, 0, 640, 360),
+        ] {
+            let (x, y, w, h) = place(area, (1600, -300), layout);
+            assert!(
+                x >= area.0
+                    && y >= area.1 + 36
+                    && x + w < area.0 + area.2
+                    && y + h < area.1 + area.3
+            );
+            assert!(w >= layout.min_w && h >= layout.min_h);
+        }
+    }
     #[test]
     fn sizing_preserves_actions_on_small_screens() {
         for area in [(640, 360), (1024, 720), (1920, 1080)] {

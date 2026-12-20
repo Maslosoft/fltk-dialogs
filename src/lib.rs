@@ -22,6 +22,8 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod diagnostics;
+pub use diagnostics::Severity;
 mod field;
 pub use field::TextPrompt;
 mod lifetime;
@@ -138,6 +140,7 @@ pub struct Notice {
     message: String,
     label: String,
     style: Style,
+    report: diagnostics::Report,
 }
 impl Notice {
     /// Supply ordinary Unicode text. The message may contain multiple lines.
@@ -151,11 +154,30 @@ impl Notice {
             message: message.into(),
             label: acknowledge.into(),
             style: Style::light(),
+            report: diagnostics::Report::default(),
         }
     }
     /// Override this dialog's appearance.
     pub fn style(mut self, style: Style) -> Self {
         self.style = style;
+        self
+    }
+    /// Display a written severity and a local symbol alongside the title.
+    pub fn severity(mut self, severity: Severity) -> Self {
+        self.report.severity = Some(severity);
+        self
+    }
+    /// Optional trusted SVG artwork for the severity. Invalid or absent
+    /// artwork uses a built-in shape. No path is opened by this method.
+    pub fn icon_svg(mut self, svg: impl Into<String>) -> Self {
+        self.report.svg = Some(svg.into());
+        self
+    }
+    /// Add initially collapsed, selectable text. Only pass information the
+    /// user may share. Explicit Copy details sends exactly this text to FLTK.
+    /// The caller is responsible for filtering sensitive data.
+    pub fn details(mut self, details: impl Into<String>) -> Self {
+        self.report.details = Some(details.into());
         self
     }
     /// Show immediately and return. The callback runs at most once, after
@@ -177,9 +199,11 @@ impl Notice {
             style: self.style,
             controls: vec![control],
         };
-        presentation::show(
+        presentation::present(
             owner,
             spec,
+            None,
+            self.report,
             Box::new(move |result| {
                 done(match result {
                     Outcome::Accepted(_) => Outcome::Accepted(()),

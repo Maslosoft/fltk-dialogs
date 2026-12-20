@@ -26,6 +26,18 @@ display only. Toolkit buffers, the validator and the accepted value can
 contain plaintext. The library does not zero memory or prevent input
 monitoring. Use synthetic values in the gallery. Never log the result.
 
+Add `.severity(Severity::Warning)` or `.severity(Severity::Error)` to
+a notice for a written level and symbol. Optional `.icon_svg(...)` accepts
+trusted SVG data. Missing or invalid artwork uses a built-in fallback.
+`.details(text)` makes a report expandable. Use Tab or Shift+Tab and
+Enter to toggle it. Home and End reach the top and bottom.
+
+**Copy details** sends only the supplied details, on explicit request.
+Filter sensitive text first. FLTK reports format availability but gives
+no write acknowledgment. The button displays **Copy sent** or **Copy
+failed**. The report remains selectable. Embedded NUL in displayed text
+is rejected before presentation.
+
 ## Run the examples
 
 ```sh
