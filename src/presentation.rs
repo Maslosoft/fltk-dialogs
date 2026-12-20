@@ -1,5 +1,6 @@
 use crate::{
     Dialog, Error, Style,
+    field::Field,
     lifetime::{self, Active, Completion},
     row::Row,
 };
@@ -67,6 +68,15 @@ fn valid(title: &str, message: &str, label: &str, size: i32) -> bool {
 }
 
 pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialog, Error> {
+    present(owner, spec, None, done)
+}
+
+pub(super) fn present(
+    owner: &Window,
+    spec: Spec,
+    field: Option<Field>,
+    done: Completion,
+) -> Result<Dialog, Error> {
     let ticket = lifetime::prepare(owner)?;
     let Spec {
         title,
@@ -94,8 +104,13 @@ pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialo
         draw::height(),
         |s| draw::width(s).ceil() as i32,
     );
+    let field_h = if field.is_some() {
+        Field::height(draw::height())
+    } else {
+        0
+    };
     let layout = row.and_then(|row| {
-        let foot = row.height + 30;
+        let foot = row.height + 30 + field_h;
         measure(
             (work_w, work_h),
             draw::height(),
@@ -139,7 +154,18 @@ pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialo
     body.set_text_size(style.size);
     body.set_scrollbar_size(14);
     body.wrap_mode(WrapMode::AtBounds, 0);
-    let (buttons, mut button) = row.build(ticket, style, w - PAD, h - foot + 14);
+    let (buttons, mut button) = row.build(ticket, style, w - PAD, h - foot + field_h + 14);
+    let mut buffers = vec![buffer.clone()];
+    let mut input = field.map(|field| {
+        let (input, hint) = field.build(
+            ticket,
+            style,
+            (PAD, h - foot, w - 2 * PAD, field_h),
+            &mut button,
+        );
+        buffers.push(hint);
+        input
+    });
     window.end();
     window.resizable(&body);
     window.size_range(min_w, min_h, 0, 0);
@@ -151,6 +177,11 @@ pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialo
         .map(|b| b.as_base_widget())
         .collect::<Vec<_>>();
     focus_ring.push(body.as_base_widget());
+    let edit = input.clone();
+    if let Some(field) = &input {
+        focus_ring.push(field.as_base_widget());
+    }
+    let mut submit = button.clone();
     let end = buffer.length();
     window.handle(move |_, event| {
         if event != Event::KeyDown {
@@ -159,7 +190,9 @@ pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialo
         match app::event_key() {
             Key::Escape => ticket.dismiss(),
             Key::Enter | Key::KPEnter => {
-                if let Some(b) = buttons.iter().find(|b| b.has_focus()) {
+                if edit.as_ref().is_some_and(|field| field.has_focus()) {
+                    submit.do_callback();
+                } else if let Some(b) = buttons.iter().find(|b| b.has_focus()) {
                     b.clone().do_callback();
                 }
             }
@@ -176,6 +209,7 @@ pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialo
                 };
                 let _ = focus_ring[next].take_focus();
             }
+            _ if edit.as_ref().is_some_and(|field| field.has_focus()) => return false,
             Key::End => message_area.scroll(message_area.count_lines(0, end, true) + 1, 0),
             Key::Home => message_area.scroll(1, 0),
             _ => return false,
@@ -193,11 +227,17 @@ pub(super) fn show(owner: &Window, spec: Spec, done: Completion) -> Result<Dialo
             window,
             owner: owner.clone(),
             previous,
-            buffer,
+            buffers,
             done,
         },
     );
-    let _ = button.take_focus();
+    if let Some(field) = &mut input {
+        let _ = field.take_focus();
+        let _ = field.set_position(field.value().len() as i32);
+        let _ = field.set_mark(0);
+    } else {
+        let _ = button.take_focus();
+    }
     Ok(ticket)
 }
 

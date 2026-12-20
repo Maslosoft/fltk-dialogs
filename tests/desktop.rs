@@ -8,6 +8,55 @@ fn pump() {
         app::wait_for(0.01).unwrap();
     }
 }
+fn check_field(owner: &Window) {
+    use fltk::input::InputType;
+    use fltk_dialogs::TextPrompt;
+    let answer = Rc::new(Cell::new(None));
+    let out = answer.clone();
+    let ticket = TextPrompt::new("Label", "Value", "OK", "Back")
+        .initial("draft")
+        .validate(|s| {
+            if s == "draft" {
+                Err("Choose another value".into())
+            } else {
+                Ok(())
+            }
+        })
+        .show(owner, move |r| out.set(Some(r)))
+        .unwrap();
+    pump();
+    let window = app::modal().unwrap();
+    let field = window.child(4).unwrap();
+    let mut submit = window.child(2).unwrap();
+    assert!(field.has_focus());
+    submit.do_callback();
+    pump();
+    assert!(ticket.is_open() && field.has_focus());
+    assert!(window.child(5).unwrap().visible());
+    assert!(answer.take().is_none());
+    ticket.dismiss();
+    pump();
+    assert!(answer.take() == Some(Outcome::Dismissed));
+    let out = answer.clone();
+    TextPrompt::new("Label", "Optional value", "OK", "Back")
+        .show(owner, move |r| out.set(Some(r)))
+        .unwrap();
+    pump();
+    app::modal().unwrap().child(2).unwrap().do_callback();
+    pump();
+    assert!(answer.take() == Some(Outcome::Accepted(String::new())));
+    let out = answer.clone();
+    TextPrompt::new("Demo", "Synthetic", "OK", "Back")
+        .masked()
+        .show(owner, move |r| out.set(Some(r)))
+        .unwrap();
+    pump();
+    let window = app::modal().unwrap();
+    assert!(window.child(4).unwrap().get_type::<InputType>() == InputType::Secret);
+    window.child(3).unwrap().do_callback();
+    pump();
+    assert!(answer.take() == Some(Outcome::Dismissed));
+}
 fn check_three_actions(owner: &Window) {
     use fltk_dialogs::{Action, Question};
     for shift in 0..3 {
@@ -143,6 +192,7 @@ fn desktop_lifetime() {
     assert_eq!(results.get(), 11);
     owner.show();
     pump();
+    check_field(&owner);
     check_choice(&owner);
     check_three_actions(&owner);
     owner.hide();

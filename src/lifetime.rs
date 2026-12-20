@@ -62,7 +62,7 @@ pub(super) struct Active {
     pub window: Window,
     pub owner: Window,
     pub previous: Option<Widget>,
-    pub buffer: TextBuffer,
+    pub buffers: Vec<TextBuffer>,
     pub done: Completion,
 }
 thread_local! {
@@ -120,7 +120,7 @@ pub(super) fn finish(ticket: Dialog, result: Outcome<usize>) {
     // WidgetBase::delete destroys immediately in fltk-rs. The button callback
     // may still be on the native stack. Keep the display buffer alive until
     // after destruction on the next event-loop turn.
-    let mut retired = Some((live.window, live.buffer));
+    let mut retired = Some((live.window, live.buffers));
     app::awake_callback(move || {
         if let Some((window, _buffer)) = retired.take()
             && !window.was_deleted()

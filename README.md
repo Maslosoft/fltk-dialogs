@@ -16,6 +16,16 @@ separate outline. The result carries the chosen ID even when labels repeat.
 Closing the window never confirms an action. Try **Three actions** in the
 gallery to see independent keep, discard and cancel results.
 
+Use `TextPrompt::new(title, label, submit, cancel)` with optional
+`.initial(...)` and `.validate(...)`. A pure validator returns `Ok(())` or
+a short inline correction. Enter submits from the field. An empty string
+can be accepted. Cancel, Escape and window close deliver `Outcome::Dismissed`.
+
+`.masked()` uses FLTK secret input and a generic error. It obscures the
+display only. Toolkit buffers, the validator and the accepted value can
+contain plaintext. The library does not zero memory or prevent input
+monitoring. Use synthetic values in the gallery. Never log the result.
+
 ## Run the examples
 
 ```sh

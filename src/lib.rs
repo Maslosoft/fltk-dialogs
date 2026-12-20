@@ -22,6 +22,8 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod field;
+pub use field::TextPrompt;
 mod lifetime;
 mod question;
 mod row;
@@ -40,7 +42,7 @@ use std::fmt;
 pub enum Outcome<T> {
     /// The user activated an enabled action.
     Accepted(T),
-    /// Escape, window close, programmatic dismissal or owner loss.
+    /// Input cancellation, Escape, window close, programmatic dismissal or owner loss.
     Dismissed,
 }
 

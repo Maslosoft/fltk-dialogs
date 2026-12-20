@@ -1,6 +1,6 @@
 //! A synthetic, file-free example using the same presentation as consumers.
 use fltk::{app, button::Button, frame::Frame, prelude::*, window::Window};
-use fltk_dialogs::{Action, Notice, Outcome, Question, Style};
+use fltk_dialogs::{Action, Notice, Outcome, Question, Style, TextPrompt};
 #[derive(PartialEq, Eq)]
 enum Removal {
     Keep,
@@ -9,7 +9,7 @@ enum Removal {
 
 fn main() -> Result<(), fltk::prelude::FltkError> {
     let app = app::App::default();
-    let mut window = Window::new(80, 80, 480, 180, "Dialog gallery");
+    let mut window = Window::new(80, 80, 480, 230, "Dialog gallery");
     let status = Frame::new(12, 12, 456, 40, "Choose a sample");
     let mut light = Button::new(12, 68, 142, 36, "Light");
     let mut dark = Button::new(168, 68, 142, 36, "Dark report");
@@ -65,6 +65,43 @@ fn main() -> Result<(), fltk::prelude::FltkError> {
             })
         });
     });
+    let mut text = Button::new(324, 116, 142, 36, "Text input");
+    let mut masked = Button::new(12, 164, 142, 36, "Masked input");
+    for (hidden, control) in [(false, &mut text), (true, &mut masked)] {
+        let owner = window.clone();
+        let result = status.clone();
+        control.set_callback(move |_| {
+            let mut output = result.clone();
+            let prompt = if hidden {
+                TextPrompt::new("Masked input", "Synthetic input only", "Try", "Cancel")
+                    .masked()
+                    .style(Style::dark())
+            } else {
+                TextPrompt::new(
+                    "Label",
+                    "Optional label (up to 12 characters)",
+                    "Use",
+                    "Cancel",
+                )
+                .initial("Sample")
+                .validate(|s| {
+                    if s.chars().count() > 12 {
+                        Err("Use at most 12 characters.".into())
+                    } else {
+                        Ok(())
+                    }
+                })
+            };
+            let _ = prompt.show(&owner, move |answer| {
+                output.set_label(match answer {
+                    Outcome::Dismissed => "Dismissed",
+                    Outcome::Accepted(_) if hidden => "Accepted",
+                    Outcome::Accepted(s) if s.is_empty() => "Accepted empty text",
+                    Outcome::Accepted(_) => "Accepted text",
+                });
+            });
+        });
+    }
     window.end();
     for (index, button) in [&mut light, &mut dark, &mut chain].into_iter().enumerate() {
         let owner = window.clone();
