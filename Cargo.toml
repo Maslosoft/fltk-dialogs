@@ -1,0 +1,15 @@
+[package]
+name = "fltk-dialogs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Dialogs for Rust applications using fltk-rs"
+repository = "https://github.com/Maslosoft/fltk-dialogs"
+readme = "README.md"
+publish = false
+
+[dev-dependencies]
+fltk = "1.5.24"
+
+[workspace]
+resolver = "3"
