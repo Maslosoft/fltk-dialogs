@@ -58,7 +58,7 @@ gui = ["dep:fltk", "dep:fltk-dialogs"]
 fltk-dialogs = { path = "../../fltk-dialogs", optional = true }
 ```
 
-No symlink, registry override, second source copy or host path in the library is needed. The child has its own workspace root. In the host, regenerate only the necessary lockfile entries with `cargo check -p native-spike --features gui` and inspect the diff before using `--locked`. Keep the host's exact FLTK version and native feature choices. The library uses a compatible version requirement.
+No symlink, registry override, second source copy or host path in the library is needed. The child has its own workspace root. In the host, regenerate only the necessary lockfile entries with `cargo check -p native-spike --features gui` and inspect the diff before using `--locked`. Keep the host's exact FLTK version and native feature choices. Stage 00010 moves the example’s compatible FLTK requirement into the library’s normal dependencies once the library itself uses widgets.
 
 ```sh
 cargo metadata --locked --format-version 1 --no-deps

@@ -2,7 +2,7 @@
 
 A Rust library in development for applications using [fltk-rs](https://github.com/fltk-rs/fltk-rs). The aim is to make common dialogs easy to read, safe to dismiss and consistent with the window that opened them.
 
-**Current status.** This is the project scaffold. The [baseline example](examples/baseline.rs) opens stock FLTK dialogs so you can compare appearance, keyboard handling and focus with the replacements as they land. The library exposes no custom dialogs yet.
+**Current status.** This is the project scaffold. The [baseline example](examples/baseline.rs) opens stock FLTK dialogs so you can compare appearance, keyboard handling and focus with the replacements as they land. The library exposes no custom dialogs yet. Only the example needs FLTK at this point, so it is a development dependency until the first custom window lands.
 
 ## Run the baseline
 
