@@ -56,10 +56,12 @@ trusted SVG data. Missing or invalid artwork uses a built-in fallback.
 Enter to toggle it. Home and End reach the top and bottom.
 
 **Copy details** sends only the supplied details, on explicit request.
-Filter sensitive text first. FLTK reports format availability but gives
-no write acknowledgment. The button displays **Copy sent** or **Copy
-failed**. The report remains selectable. Embedded NUL in displayed text
-is rejected before presentation.
+Filter sensitive text first. **Copy sent** means FLTK received the request.
+FLTK supplies no write acknowledgment. On Linux the library skips the text
+format check because X11 can reject that check for the application's own
+selection. Elsewhere an unavailable text format shows **Copy failed**.
+The dialog never reads the clipboard to check a write. The report stays
+selectable. Embedded NUL in displayed text is rejected before presentation.
 
 Build the action list from the choices actually available. The gallery's
 **Limited choices** omits an unavailable action. **Two approvals** opens
@@ -298,6 +300,15 @@ On Linux, run `bash scripts/check-consumer.sh` from the repository root with Pyt
 Read the [behavior contract](https://github.com/Maslosoft/fltk-dialogs/blob/master/docs/dialog-contract.md)
 and [contributor instructions](https://github.com/Maslosoft/fltk-dialogs/blob/master/AGENTS.md).
 The library builds and runs its checks independently.
+
+The default tests need no display. Run the widget checks separately.
+On Linux the clipboard test **replaces the clipboard**. Give it a private
+X11 display with Xvfb and xauth installed.
+
+```sh
+xvfb-run -a cargo test --test desktop -- --ignored --nocapture
+xvfb-run -a cargo test --test clipboard -- --ignored --nocapture
+```
 
 ## License
 
