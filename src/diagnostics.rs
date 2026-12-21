@@ -104,11 +104,12 @@ impl Report {
     }
 }
 
-// FLTK reports whether text is available, not an OS acknowledgment of a
-// particular write. Do not fetch unrelated clipboard contents to check.
 fn send(text: &str) -> bool {
     app::copy(text);
-    app::clipboard_contains(app::ClipboardContent::Text)
+    // FLTK 1.5.24 on X11 compares MIME pointers for a selection it owns.
+    // fltk-rs passes a fresh CString, so the format probe rejects our own
+    // text. Report dispatch on Linux without reading the user's clipboard.
+    cfg!(target_os = "linux") || app::clipboard_contains(app::ClipboardContent::Text)
 }
 
 fn copy_label(details: &str, write: impl FnOnce(&str) -> bool) -> &'static str {

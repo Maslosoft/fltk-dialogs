@@ -1,11 +1,25 @@
 //! Run separately on a real desktop, never as part of the display-free suite.
 use fltk::{app, button::Button, draw, enums::Font, image::SvgImage, prelude::*, window::Window};
 use fltk_dialogs::{Content, Error, Notice, Outcome, Style};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 fn pump() {
-    for _ in 0..5 {
-        app::wait_for(0.01).unwrap();
+    // On X11 several events can arrive before the first paint. The text
+    // display only updates its scrollbar visibility when it draws.
+    let start = Instant::now();
+    loop {
+        let event = app::wait_for(0.01).unwrap();
+        app::flush();
+        // Some platforms always report an event, even on timeout.
+        let settled = !event || start.elapsed() >= Duration::from_millis(50);
+        if settled && app::modal().is_none_or(|window| !window.damage()) {
+            return;
+        }
+        assert!(start.elapsed() < Duration::from_secs(2), "pending draw");
     }
 }
 fn has_scrollbar(area: &impl WidgetExt) -> bool {
